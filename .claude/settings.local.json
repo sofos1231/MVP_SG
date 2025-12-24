@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm install:*)",
+      "Bash(npm install:*)",
+      "Bash(pnpm -r typecheck:*)",
+      "Bash(pnpm build:*)",
+      "Bash(pnpm dev)",
+      "Bash(curl:*)",
+      "Bash(cat:*)",
+      "Bash(pnpm:*)",
+      "Bash(rg:*)"
+    ]
+  }
+}

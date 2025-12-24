@@ -1,0 +1,2203 @@
+flowchart TB
+%% VERSION: v13_patterns_hardened (patched killers sweep)
+
+%% =========================================================
+%% SYSTEM_SPINE (AFSC anchor, referenced by all layers)
+%% =========================================================
+subgraph SPINE_CLUSTER["SYSTEM_SPINE (AFSC anchor)"]
+direction TB
+SYSTEM_SPINE["SYSTEM_SPINE<br/>AFSC anchor node: single root reference for all layers + proof artifacts"]
+SP_IDS["Spine IDs: SP-ENV, SP-EXECUTE, SP-JSON, SP-TOKENS, SP-INVARIANTS, SP-ERRORS, SP-IDEMP, SP-NOREWARDS, SP-STATS_SCOPE, SP-TRACE, SP-REGRESSION"]
+
+SYSTEM_SPINE_OBJECT_V6["SYSTEM_SPINE_OBJECT_V6 (AFSC REQUIRED — SINGLE CANONICAL OBJECT)
+SYSTEM_SPINE = {
+  layers:[0,1,2,3,4,5],
+  globalTokens:[
+    TOKEN_REGISTRY_V2,
+    ERROR_CODES_REGISTRY_V1,
+    META_EVERYWHERE_V1,
+    TOKENS0,
+    ENVIRONMENT_CONTRACT_V1,
+    GLOBAL_CANONICAL_JSON_V1,
+    NULLABILITY_GLOBAL_V1,
+    TIEBREAK_GLOBAL_V1,
+    DO_NOT_OPTIMIZE_V1,
+    NETWORK_FAILURE_POLICY_V1,
+    GET_CACHE_POLICY_V1,
+    CLIENT_RETRY_RULES_V1,
+    SUBSCRIPTION_CONTRACT_V1,
+    ENTITLEMENTS_SCHEMA_V1,
+    PAYWALL_POLICY_V1,
+    ARTIFACT_SCOPE_RULE_V1
+  ],
+  invariants:[INVARIANT_LEDGER_V2],
+  orderingRules:[ORDER, TEXTN, TRUNC, TIEBREAK_GLOBAL_V1],
+  idempotencyRules:[IDEMP_SCOPE, REQHASH, IDEMP_MATRIX, IDEMP_4XX, L2_LOCKIDEMP, L2_IDEMP_CREATE, L2_IDEMP_DONE],
+  persistenceRules:[NOREW_WHITELIST, NOREW_REG, BALVIEW, PRACTV, END_REWARD_DETERMINISM_V1, C1,C2,C3,C4,C5,C6,C7,C8,C9,C10,C11,C12,C13,C14,C24,C25,C30],
+  aiContract:[L5_LOCK, MERGE5, OUT_MICRO, OUT_END, OUT_STATS, VAL5, SAFE5],
+  rewardLogic:[L2_RULESET, L2_LEDGER_TURN, L2_LEDGER_END, L2_NOLEDGER],
+  statsLogic:[STATS_SCHEMA, PRACTV, BALVIEW],
+  failureRecovery:[
+    ERROR_LATTICE_V1, E401,E404,E409_ACTIVE,E409_INFLIGHT,E409_HASH,E409_INDEX,E409_BLOCK,E429,E500,
+    CRASH_REPLAY_MODE_MATRIX, COMBINATORIAL_STRESS_TABLE, END_TO_END_TRACE_V6,
+    AFSC_VERIFICATION_PROTOCOL_V2, AFSC_VERIFICATION_LOG_V1,
+    OPERATOR_MISUSE_DEFENSE_MAP, ANTI_REGRESSION_SEAL, UNUSED_ARTIFACT_AUDIT_V1
+  ]
+}
+
+AFSC RULES (HARD):
+R0 Every AFSC ARTIFACT (as defined by ARTIFACT_SCOPE_RULE_V1) MUST have a direct edge to SYSTEM_SPINE.
+R1 Every AFSC ARTIFACT MUST also have a direct edge to SYSTEM_SPINE_OBJECT_V6.
+R2 Any AFSC ARTIFACT missing R0 is FORBIDDEN.
+R3 Any AFSC ARTIFACT missing R1 is FORBIDDEN."]
+
+end
+
+%% =========================================================
+%% LAYER 0 — MINIMAP + AFSC REQUIRED ARTIFACTS (S++ LOCKED)
+%% =========================================================
+subgraph L0_CLUSTER["LAYER 0 — MINIMAP + AFSC REQUIRED ARTIFACTS (S++ LOCKED)"]
+direction TB
+L0["L0 — MINIMAP ENTRY<br/>Topology + invariants + scope fences"]
+L0 --> L0_PURPOSE
+
+L0_PURPOSE["L0_PURPOSE
+Defines: MVP modules + mode topology + invariants + scope fences + AFSC artifacts
+Does NOT define: endpoint list, per-endpoint JSON, per-endpoint errors, DB tables, TX code, UI screens"]
+
+L0_DEPS["L0_DEPENDENCIES
+L1: API contracts + error lattice + retry semantics
+L2: deterministic turn/end TX + idempotency + crash recovery hooks
+L3: DB entities + constraints + triggers + VIEW-only balances + stats scope constraints
+L4: Admin/meta + configs + projection locks + prompt surfaces wiring
+L5: AI containment + schema validation + insight truthfulness + acceptance invariants"]
+
+L0_EXPORTS["L0_EXPORTS (source-of-truth guarantees)
+- EXACT 3 modes and EXACT 3 prompt surfaces
+- PRACTICE_HUB is ONLY rewarded mode (writes ledger_entries only)
+- FREEPLAY and TINDER_SWIPE are NO_REWARDS (no ledger_entries writes; no global aggregate writes)
+- Server is authoritative for stats/balances
+- Ordering+concurrency guards MUST exist:
+  single_active_session + expectedNextIndex_required + idempotency_required + exact-bytes replay
+- META_EVERYWHERE_V1: every success response includes data.meta:{metaRevision,versionHash}"]
+
+L0_NO["L0_NO_FORBIDDEN (must NOT exist in MVP)<br/>NO_STREAK (no fields/UI/logic)<br/>NO_SHOP (no buying coins/gems; rewards only)<br/>NO_BADGES<br/>NO_PVP / 1v1 / duels<br/>NO_LEADERBOARDS_EXCEPT_GLOBAL_WEEKLY_SOCIAL_SCORE_TOP50 (allowed: exactly ONE global weekly tournament leaderboard, Top50 view; Top3 rewards)<br/>NO rewards outside PRACTICE_HUB (FREEPLAY + TINDER_SWIPE are NO_REWARDS; micro-feedback + summaries allowed)<br/>NO additional modes beyond PRACTICE_HUB, FREEPLAY, TINDER_SWIPE<br/>NO additional prompt surfaces beyond MICRO_IN_MISSION, MISSION_END, STATS_PAGE"]
+
+%% ---------------- ARTIFACT_SCOPE_RULE_V1 ----------------
+ARTIFACT_SCOPE_RULE_V1["ARTIFACT_SCOPE_RULE_V1 (AFSC — DEFINES 'ARTIFACT' SCOPE)
+Definition: An AFSC 'artifact' is ONLY a node explicitly enumerated inside SYSTEM_SPINE_OBJECT_V6 fields:
+globalTokens[], invariants[], orderingRules[], idempotencyRules[], persistenceRules[], aiContract[], rewardLogic[], statsLogic[], failureRecovery[].
+Non-artifact helper nodes (examples, local endpoint cards, visual-only nodes) are allowed without direct spine edges.
+Hard rule: If a node is referenced by name inside SYSTEM_SPINE_OBJECT_V6, it MUST satisfy R0+R1. Otherwise, no R0/R1 requirement applies."]
+
+%% ---------------- META_EVERYWHERE_V1 ----------------
+META_EVERYWHERE_V1["META_EVERYWHERE_V1 (SP-INVARIANTS)
+Rule: Every success response MUST include:
+data.meta = { metaRevision:bigint, versionHash:string }
+with versionHash = 'rev_' + metaRevision.
+Scope: ALL 2xx success responses across L1/L4 endpoints.
+Forbidden: implies clients may omit meta; omission is a server bug (INV-META)."]
+
+%% ---------------- ERROR_CODES_REGISTRY_V1 ----------------
+ERROR_CODES_REGISTRY_V1["ERROR_CODES_REGISTRY_V1 (SP-ERRORS, CANONICAL)
+Rule: error.code MUST be one of these exact strings (no free-text codes).
+400:
+BAD_REQUEST, START_SCHEMA_INVALID, TURN_SCHEMA_INVALID, END_SCHEMA_INVALID,
+ALIAS_FORBIDDEN, UNKNOWN_KEY_FORBIDDEN, DUPLICATE_KEY_FORBIDDEN,
+NULL_FORBIDDEN, EMPTY_STRING_FORBIDDEN, EMPTY_ARRAY_FORBIDDEN,
+NUMERIC_DOMAIN_INVALID, TEXT_OVER_CAP, SHORT_FEEDBACK_OVER_CAP, HIGHLIGHTS_OVER_CAP,
+HOOKS_OVER_CAP, NARRATIVE_OVER_CAP, CONFIG_REF_INVALID
+401:
+AUTH_REQUIRED
+403:
+SUBSCRIPTION_REQUIRED, QUOTA_EXCEEDED
+404:
+SESSION_NOT_FOUND
+409:
+ACTIVE_EXISTS, IDEMP_IN_FLIGHT, IDEMP_HASH_MISMATCH,
+NEXT_INDEX_MISMATCH, INVALID_STATUS, BAD_MODE, SESSION_BLOCKS,
+CONFLICT_VERSION_MISMATCH
+429:
+RATE_LIMITED
+500:
+INTERNAL"]
+
+%% ---------------- TOKEN_REGISTRY_V2 (FULL COVERAGE) ----------------
+TOKEN_REGISTRY_V2["TOKEN_REGISTRY_V2 (FULL COVERAGE — AFSC REQUIRED)
+Coverage rule (HARD): ANY enum/token/field/query-param/header name used anywhere in this spec MUST appear in this registry, else FORBIDDEN.
+
+Canonical enums (MUST):
+modes={PRACTICE_HUB,FREEPLAY,TINDER_SWIPE}
+surfaces={MICRO_IN_MISSION,MISSION_END,STATS_PAGE}
+sessionStatus={ACTIVE,PAUSED,ENDED,ABORTED}
+sender={USER,AI} and senderOrder={USER:0,AI:1}
+swipeDirection={LEFT,RIGHT}
+gradeTier={S_PLUS,S,A,B,C,F}
+idempotencyStatus={PENDING,COMPLETED}
+gradeTierNumericMap={F:0,C:1,B:2,A:3,S:4,S_PLUS:5}
+entitlementTier={FREE,PREMIUM}
+quotaKey={PRACTICE_HUB_STARTS_24H,TINDER_SWIPE_EVENTS_72H}
+statsScope={PRACTICE_ONLY}
+eventType={TURN_REWARD,SESSION_END_REWARD}
+
+Canonical headers (MUST): Authorization, Idempotency-Key, Content-Type
+
+Canonical query params (MUST):
+sessionId, pageSize, cursor
+
+Canonical top-level envelope keys (MUST):
+success, traceId, data, error
+
+Canonical success data keys (MUST, union set):
+meta (and ONLY meta contains metaRevision/versionHash),
+seeded, seedVersion,
+categories, missions, defaults, personas, locations, difficulties, objectives, profiles, insightPacks,
+session, sessionsCount, gradeTierNumericSum, avgGradeTierNumeric, avgGradeTier,
+balances, practiceAgg, highlights, best3, worst3,
+aiPresentation, scope, insights, narrative,
+turnsPage, items, nextCursor,
+id, mode, status, expectedNextIndex,
+sessionId, sessionStarted, match, matched, tinderProfileId, matchId,
+missionTemplateId, scenarioText, selections,
+personaCode, locationCode, difficultyCode, objectiveCode,
+text, textNormalized,
+assistantText, micro, checks, hooks, shortFeedback, moodLite, valence, tension,
+endSummary, highlights, nextSuggestion,
+rewardsApplied, xp, coins,
+ifMatchVersion, version
+
+HARD STRUCTURE RULE:
+- metaRevision and versionHash MUST NOT appear anywhere except inside data.meta.{metaRevision,versionHash}.
+- Any response emitting metaRevision/versionHash outside data.meta is INVALID (INV-META).
+
+Canonical error keys (MUST):
+code, message, details, httpStatus, layerOwner, userMessageKey, recoverySteps
+
+Canonical error.details keys (MUST, if present):
+serverExpectedNextIndex
+
+Alias policy (HARD): ANY alias key is rejected with 400 ALIAS_FORBIDDEN and MUST satisfy NOWRITES (INV-14).
+
+Per-token forbidden aliases (explicit high-risk keys):
+T.expectedNextIndex aliases={nextIndex,expected_index,nextTurnIndex} → rejectAt=L1/L2 parse → 400 ALIAS_FORBIDDEN → NOWRITES.
+T.Idempotency-Key aliases={idemKey,idempotency,Idem-Key} → rejectAt=L1/L2 header parse → 400 ALIAS_FORBIDDEN → NOWRITES.
+T.mode aliases={Practice,Tinder,TINDER_SWIPES} → rejectAt=L1/L4 enum validate → 400 ALIAS_FORBIDDEN → NOWRITES.
+T.status aliases={Active,Paused,End,Ended} → rejectAt=L1 enum validate → 400 ALIAS_FORBIDDEN → NOWRITES.
+T.success aliases={ok,successFlag} → rejectAt=L1 response validate + L5 output validate.
+
+Global forbidden alias keys (reject anywhere)={ok,Tinder,TINDER_SWIPES,Practice,nextIndex,idemKey,nextTurnIndex}.
+Rule: Any presence of forbidden alias anywhere (request/AI-output/admin) MUST be rejected at earliest layer that sees it.
+• missionOutcome={PASSED,FAILED}
+• endViewSection={HEADER,SCORE,MESSAGES,GATE_HINTS,PASS_HIGHLIGHTS,MOOD_TIMELINE,TIPS,ADVANCED,ANALYZER}"]
+
+TOKENS0["L0_EXPORTED_TOKENS (verbatim)
+API prefix: /v1
+Modes: PRACTICE_HUB | FREEPLAY | TINDER_SWIPE
+Surfaces: MICRO_IN_MISSION | MISSION_END | STATS_PAGE
+Ordering field name: expectedNextIndex
+Idempotency header name: Idempotency-Key
+Auth header name: Authorization
+Envelope key: success
+Meta: data.meta.metaRevision (bigint), data.meta.versionHash='rev_'+metaRevision
+HOOKS_MAX=12
+TEXT_MAX_CODEPOINTS=500
+SHORT_FEEDBACK_MAX_CODEPOINTS=140
+HIGHLIGHTS_MAX=5
+TURN_CONTEXT_MAX=10
+STORED_RESPONSE_CANONICAL_JSON_MAX_BYTES=16384
+IDEM_KEY_MAX_BYTES=64
+IDEM_KEY_ALLOWED_CHARS=ASCII_VISIBLE (0x21..0x7E)"]
+
+%% ---------------- ENVIRONMENT_CONTRACT_V1 ----------------
+ENVIRONMENT_CONTRACT_V1["ENVIRONMENT_CONTRACT_V1 (SP-ENV)
+Time:
+- Server timestamps MUST be UTC (wall clock for timestamps)
+- Server ordering uses DB transactions + row locks; client clock untrusted
+Text:
+- Stored/processed textNormalized uses UTF-8 and NFC normalization
+Numbers:
+- ALL numeric domains are INT ONLY
+- Reject JSON numbers with decimals or exponent (400 NUMERIC_DOMAIN_INVALID)
+Max sizes (hard):
+- TEXT_MAX_CODEPOINTS=500
+- SHORT_FEEDBACK_MAX_CODEPOINTS=140
+- HIGHLIGHTS_MAX=5
+- HOOKS_MAX=12
+- TURN_CONTEXT_MAX=10
+- STORED_RESPONSE_CANONICAL_JSON_MAX_BYTES=16384 (reject)
+- IDEM_KEY_MAX_BYTES=64 (reject)"]
+
+%% ---------------- GLOBAL_CANONICAL_JSON_V1 (SP-JSON) ----------------
+GLOBAL_CANONICAL_JSON_V1["GLOBAL_CANONICAL_JSON_V1 (SP-JSON) — EXACT BYTES SPEC
+Single canonical JSON serialization used for:
+- requestHash bodyCanonicalJson
+- storedResponseCanonicalJson (idempotency exact replay)
+Parsing rules:
+- Input MUST be valid JSON (RFC 8259)
+- Reject duplicate object keys (400 DUPLICATE_KEY_FORBIDDEN)
+- Reject non-integer numbers (ENV int-only)
+Canonicalization rules (bytes):
+- Object keys: sort lexicographically by Unicode codepoint asc
+- Arrays: preserve order
+- Strings: valid Unicode scalar values only; reject lone surrogates
+- Escaping: minimal JSON escaping; MUST escape control chars U+0000..U+001F, backslash, quote
+- When emitting canonical bytes: emit UTF-8 bytes for all non-control chars (no unnecessary \\uXXXX)
+- No whitespace outside string literals
+- Booleans: true/false lowercase
+- Integers: base-10, optional leading '-', no leading zeros unless 0
+- Output encoding: UTF-8 bytes exactly"]
+
+DO_NOT_OPTIMIZE_V1["DO_NOT_OPTIMIZE_V1 (SP-IDEMP/SP-INVARIANTS)
+Forbidden optimizations (REJECT changes):
+- MUST recompute gradeTier from checks on server (never trust AI gradeTier)
+- MUST validate schema + unknown-key rejection (no permissive parsing)
+- MUST replay EXACT storedStatus + EXACT storedResponseCanonicalJson UTF-8 bytes
+- MUST canonicalize requestHash inputs exactly using SP-JSON
+- MUST enforce single ACTIVE session constraint at DB level
+- MUST enforce NO_REWARDS forbidden writes + whitelist
+- MUST keep balances VIEW-only derived from ledger_entries
+- MUST keep stats scope PRACTICE_ONLY query constraint
+- MUST preserve deterministic ordering + tie-break rules
+- MUST include data.meta in every success response (META_EVERYWHERE_V1)"]
+EXECUTION_PROTOCOL_V1["EXECUTION_PROTOCOL_V1 (SP-EXECUTE)<br/>Implementation workflow contract for Claude/Cursor (non-runtime):<br/>0) Choose chunk + inputs bundle<br/>1) PLAN (how to implement 100% + no drift)<br/>2) EXECUTE (code changes only)<br/>3) SELF-AUDIT w/ evidence (file+line refs)<br/>4) RED-TEAM ATTACK (10+ failure modes + mitigations)<br/>5) VERIFY (tests, contract conformance, replay/idempotency)<br/>6) LOCK (update lock ledger + hashes)"]
+
+
+NULLABILITY_GLOBAL_V1["NULLABILITY_GLOBAL_V1 (SP-INVARIANTS)
+Global JSON rule:
+- OMITTED: 'not provided' (allowed only if field optional)
+- NULL: FORBIDDEN unless field explicitly nullable:true (else 400 NULL_FORBIDDEN)
+- EMPTY STRING: allowed only if allowEmpty:true (else 400 EMPTY_STRING_FORBIDDEN)
+- EMPTY ARRAY: allowed only if allowEmptyArray:true (else 400 EMPTY_ARRAY_FORBIDDEN)
+Optional fields minimized; absence MUST NOT change semantics unless stated"]
+
+TIEBREAK_GLOBAL_V1["TIEBREAK_GLOBAL_V1 (SP-INVARIANTS)
+Hooks:
+- Dedup by exact string match
+- Sort lexicographic ASC
+- If > HOOKS_MAX => REJECT 400 HOOKS_OVER_CAP (no truncation)
+Insights ranking deterministic:
+- best3: sort by gradeTier strength desc, then turnIndex asc, then senderOrder asc
+- worst3: sort by gradeTier weakness asc, then turnIndex asc, then senderOrder asc
+- If ties remain: lower turnIndex first"]
+
+NOREW_WHITELIST["NO_REWARDS_WRITE_WHITELIST_V1 (SP-NOREWARDS)
+When mode in {FREEPLAY, TINDER_SWIPE}, allowed writes ONLY:
+- sessions (status transitions only; rewards always 0)
+- session_turns (USER+AI rows only)
+- idempotency_keys (exact replay storage)
+- async_jobs (moodDeep job only)
+- session_mood_deep (moodDeepJson only)
+- tinder_matches (match upsert only)
+- tinder_swipe_events (append-only audit + quota)
+All other writes FORBIDDEN (including any user aggregates / balances / stats caches)"]
+
+NOREW_REG["NO_REWARDS_FORBIDDEN_WRITES (SP-NOREWARDS canonical list)
+Forbidden when mode in {FREEPLAY, TINDER_SWIPE}:
+- INSERT/UPDATE/DELETE ledger_entries
+- any balances table (does not exist; balances are VIEW-only)
+- any user aggregate/stat cache tables (not allowed in MVP)
+Allowed writes MUST match NO_REWARDS_WRITE_WHITELIST_V1"]
+
+%% ---------------- END_REWARD_DETERMINISM_V1 ----------------
+END_REWARD_DETERMINISM_V1["END_REWARD_DETERMINISM_V1 (SP-INVARIANTS / ECONOMY)
+Rule: POST /v1/sessions/end may write a ledger_entries row ONLY if mode=PRACTICE_HUB.
+EventType fixed='SESSION_END_REWARD'.
+Reward source: rulesets.rulesJson.endRewards {xp:int, coins:int} with clamping by rulesets.rulesJson.caps.
+No dependence on wall time, streak, randomness, or external factors.
+Ledger unique key: (sessionId, eventType='SESSION_END_REWARD', turnIndex=endTurnIndex)
+where endTurnIndex = sessions.nextTurnIndex at moment of end (inside TX)."]
+
+%% ---------------- CONTRACT_CHAIN_PROOF ----------------
+CONTRACT_CHAIN_PROOF["CONTRACT_CHAIN_PROOF
+L0 tokens+invariants -> L1 validators+errors -> L2 deterministic TX+idempotency -> L3 constraints/views -> L4 admin meta/config locks -> L5 AI containment+schema validation"]
+
+%% ---------------- META-LAW 0 PATCHES: network + GET + retry semantics ----------------
+NETWORK_FAILURE_POLICY_V1["NETWORK_FAILURE_POLICY_V1 (META-LAW 0 REQUIRED)
+Failure classes MUST be handled explicitly: {TIMEOUT, CONNECTION_RESET, DNS_FAIL, TLS_FAIL, 5XX, CLIENT_CANCEL}.
+Rule: Client may ONLY auto-retry POST if Idempotency-Key was sent AND request body is identical under SP-JSON; else POST retry is FORBIDDEN (must resync first).
+Rule: GET may be retried safely; no caching is correctness-relevant (GET responses MUST be derivable from DB state)."]
+
+GET_CACHE_POLICY_V1["GET_CACHE_POLICY_V1 (META-LAW 0 REQUIRED)
+Correctness rule: GET endpoints are non-mutating; retries allowed.
+No correctness assumptions about cache headers; clients MUST treat GET responses as potentially stale unless traceId indicates freshness via separate mechanisms (not required for MVP)."]
+
+CLIENT_RETRY_RULES_V1["CLIENT_RETRY_RULES_V1 (META-LAW 0 REQUIRED)
+POST retry rules (strict):
+1) If client did NOT send Idempotency-Key => DO NOT retry POST automatically; must call GET /v1/sessions/active or /v1/sessions/state first.
+2) If client DID send Idempotency-Key => MAY retry same POST with SAME key only if body is byte-identical under SP-JSON; otherwise FORBIDDEN.
+3) On 409 IDEMP_IN_FLIGHT => backoff+jitter then retry SAME request with SAME key only after pending cleared.
+4) On 409 NEXT_INDEX_MISMATCH => MUST resync state then resend with NEW key (INV-14)."]
+
+SUBSCRIPTION_CONTRACT_V1["SUBSCRIPTION_CONTRACT_V1 (AFSC — TIER + ENTITLEMENTS)
+tier enum:
+Default: on signup, tier=FREE (no trial)
+Billing: handled by Google Play subscription; app/server never stores card info
+Premium stop rule: if Google Play reports EXPIRED/CANCELED/PAYMENT_FAILED/INACTIVE => tier downgrades immediately (same request), no grace period
+ FREE | PREMIUM
+Authoritative source: users.entitlementTier (default FREE) + optional users.premiumUntilUtc
+Truth rule:
+- tier='PREMIUM' iff premiumUntilUtc is NULL (lifetime) OR premiumUntilUtc > nowUtc
+- else tier='FREE'
+Soft-paywall rule:
+- If action requires PREMIUM and tier=FREE => 403 SUBSCRIPTION_REQUIRED with error.details.paywall
+Fail-fast rule:
+- 403 is fail-fast => NOWRITES + NO PENDING idem row created/left behind (INV-14)."]
+
+ENTITLEMENTS_SCHEMA_V1["ENTITLEMENTS_SCHEMA_V1 (AFSC — CLIENT-VISIBLE LIMITS)
+GET /v1/entitlements returns:
+data = {
+ meta:{metaRevision,versionHash},
+ tier:'FREE'|'PREMIUM',
+ limits:{
+  practiceHubStartsPer24h:int,
+  tinderSwipeEventsPer72h:int,
+  premiumStatsEnabled:boolean
+ },
+ usage:{
+  practiceHubStartsInLast24h:int,
+  tinderSwipeEventsInLast72h:int
+ },
+ resetsAtUtc:{
+  practiceHubWindowStartUtc:string,
+  practiceHubWindowEndUtc:string,
+  tinderWindowStartUtc:string,
+  tinderWindowEndUtc:string
+ }
+}
+All timestamps UTC ISO-8601.
+For PREMIUM, limits may be large (e.g., 1_000_000) but still integer."]
+
+PAYWALL_POLICY_V1["PAYWALL_POLICY_V1 (AFSC — SOFT PAYWALL CONTRACT)
+If an action is blocked for tier reasons, server returns ENV_ERR with:
+httpStatus=403, error.code in {SUBSCRIPTION_REQUIRED, QUOTA_EXCEEDED}
+error.details.paywall = {
+ featureKey:string,
+ requiredTier:'PREMIUM',
+ reason:'SUBSCRIPTION'|'QUOTA',
+ retryAtUtc?:string,
+ offerKey?:string
+}
+Envelope remains EXACT (INV-01). No other top-level keys."]
+
+ENTITLEMENT_GATES_V1["ENTITLEMENT_GATES_V1 (AFSC — QUOTA ENFORCEMENT)
+FREE quotas (rolling windows, UTC):
+- PRACTICE_HUB sessions/start: max 2 starts per rolling 24h
+- TINDER swipe events: max 1 event per rolling 72h
+Gates are evaluated BEFORE idempotency row creation (P6.1) and BEFORE any primary DB writes.
+On exhaustion => 403 QUOTA_EXCEEDED with paywall.reason='QUOTA' and retryAtUtc=windowEndUtc.
+PREMIUM bypasses these quotas (still subject to RATE_LIMITED abuse control)."]
+
+
+%% ---------------- TRACE ARTIFACTS (v6: includes data.meta everywhere) ----------------
+END_TO_END_TRACE_V6["END_TO_END_TRACE_V6 (AFSC REQUIRED — CANONICAL T0..T8)
+All request bodies and stored responses are STRICT JSON and SP-JSON canonical bytes (INV-13).
+
+T0 (L4) POST /v1/admin/seed/minimal {\"seedVersion\":\"v1_minimal\"} =>
+ENV_OK {\"success\":true,\"traceId\":\"t0\",\"data\":{\"meta\":{\"metaRevision\":42,\"versionHash\":\"rev_42\"},\"seeded\":true}} checked[INV-01,INV-13,INV-14,INV-META].
+
+T1 (L1) GET /v1/catalog/practice =>
+ENV_OK {\"success\":true,\"traceId\":\"t1\",\"data\":{\"meta\":{\"metaRevision\":42,\"versionHash\":\"rev_42\"},\"categories\":[],\"missions\":[],\"defaults\":{}}} checked[INV-01,INV-META].
+
+T2 (L1/L2) POST /v1/sessions/start {\"mode\":\"PRACTICE_HUB\",\"missionTemplateId\":\"mt_01\"} =>
+ENV_OK {\"success\":true,\"traceId\":\"t2\",\"data\":{\"meta\":{\"metaRevision\":42,\"versionHash\":\"rev_42\"},\"session\":{\"id\":\"s_abc\",\"mode\":\"PRACTICE_HUB\",\"status\":\"ACTIVE\",\"expectedNextIndex\":0}}} checked[INV-01,INV-09,INV-13,INV-14,INV-META].
+
+T3 (L2/L5) POST /v1/sessions/turn {\"sessionId\":\"s_abc\",\"expectedNextIndex\":0,\"text\":\"Hi\"} =>
+ENV_OK {\"success\":true,\"traceId\":\"t3\",\"data\":{\"meta\":{\"metaRevision\":42,\"versionHash\":\"rev_42\"},\"sessionId\":\"s_abc\",\"assistantText\":\"Hey. What’s your vibe today—chill or chaos?\",\"expectedNextIndex\":1,\"micro\":{\"gradeTier\":\"C\",\"checks\":[{\"id\":\"c1\",\"pass\":true},{\"id\":\"c2\",\"pass\":false},{\"id\":\"c3\",\"pass\":false},{\"id\":\"c4\",\"pass\":false},{\"id\":\"c5\",\"pass\":false}],\"hooks\":[\"HOOK_AI_VALID_JSON\"],\"shortFeedback\":\"Clear opener. Add a specific hook next.\",\"moodLite\":{\"tension\":1,\"valence\":1}},\"rewardsApplied\":{\"coins\":0,\"xp\":0}}} checked[INV-01,INV-02,INV-03,INV-04,INV-06,INV-11,INV-13,INV-META].
+
+T4 (L2) Crash-after-commit-before-response; retry SAME request with SAME Idempotency-Key => EXACT replay of storedStatus + storedResponseCanonicalJson bytes checked[INV-02].
+
+T5 (L2/L3) Turn persisted invariants: session_turns has exactly USER+AI for turnIndex=0; sessions.nextTurnIndex=1; NO ledger write for this turn checked[INV-06,INV-05,INV-07].
+
+T6 (L2 worker) Deep insight job writes session_mood_deep only (whitelist) {\"jobKey\":\"moodDeep:s_abc:0\"} checked[INV-07].
+
+T7 (L2) POST /v1/sessions/end {\"sessionId\":\"s_abc\"} =>
+ENV_OK {\"success\":true,\"traceId\":\"t7\",\"data\":{\"meta\":{\"metaRevision\":42,\"versionHash\":\"rev_42\"},\"mode\":\"PRACTICE_HUB\",\"endSummary\":{\"text\":\"You stayed clear. Next: add one specific detail to invite a real reply.\",\"highlights\":[],\"nextSuggestion\":\"Ask a two-choice question tied to a detail.\"},\"rewardsApplied\":{\"coins\":1,\"xp\":1}}} checked[INV-01,INV-02,INV-07,INV-13,INV-ENDR,INV-META].
+
+T8 (L1/L3/L5) GET /v1/stats/overview =>
+ENV_OK {\"success\":true,\"traceId\":\"t8\",\"data\":{\"meta\":{\"metaRevision\":42,\"versionHash\":\"rev_42\"},\"balances\":{\"coins\":1,\"xp\":1},\"practiceAgg\":{\"sessionsCount\":1,\"gradeTierNumericSum\":1,\"avgGradeTierNumeric\":1,\"avgGradeTier\":\"C\"},\"highlights\":{\"best3\":[{\"excerpt\":\"Hi\",\"senderOrder\":0,\"turnIndex\":0}],\"worst3\":[]},\"aiPresentation\":{\"hooks\":[\"HOOK_AI_VALID_JSON\"],\"insights\":{\"best3\":[{\"disconfirmable\":true,\"evidenceBasis\":{\"turnIndices\":[0],\"signals\":[\"clarity\"]},\"why\":\"You opened cleanly; now add a specific detail to increase engagement.\",\"turnIndex\":0}],\"worst3\":[]},\"narrative\":\"Scope: PRACTICE_ONLY. Based on practice sessions: you’re clear, but you need one concrete hook to earn richer replies.\",\"scope\":\"PRACTICE_ONLY\"}}} checked[INV-01,INV-08,INV-12,INV-15,INV-META]."]
+
+%% ---------------- COMBINATORIAL STRESS TABLE ----------------
+COMBINATORIAL_STRESS_TABLE["COMBINATORIAL_STRESS_TABLE (AFSC REQUIRED — ≥5 COMPOSED, ≥3 DIMENSIONS EACH)
+Columns: Mode | CrashPoint | RetryPattern | AIOutputClass | ConfigMutation | ExpectedOutcome | EnforcedBy | Preserves
+
+S1 PRACTICE_HUB | Turn post-commit pre-response | retry-storm SAME key | schema-valid malicious | none | EXACT replay; no double reward; no drift | INV-02 + IDEMP_MATRIX + C9+C10 | INV-02,INV-07,INV-06
+S2 PRACTICE_HUB | Turn pre-idem-row | retry SAME key | invalid JSON | none | 400; NOWRITES; no idem row | INV-14 + VAL5 | INV-14
+S3 PRACTICE_HUB | End post-commit pre-response | retry SAME key | schema-valid | none | EXACT replay; end reward once | INV-02 + C9 | INV-02,INV-ENDR
+S4 FREEPLAY | Turn post-commit pre-response | retry SAME key | schema-valid malicious | none | replay; rewardsApplied=0; ledger untouched | INV-07 + C10 + whitelist | INV-07,INV-02
+S5 TINDER_SWIPE | Swipe RIGHT post-upsert pre-response | retry SAME key | n/a | none | replay; no duplicate match rows | IDEMP_MATRIX + unique constraints | INV-02"]
+
+CRASH_REPLAY_MODE_MATRIX["CRASH×REPLAY×MODE_MATRIX (>=20 condensed)
+C01 Start PRACTICE crash pre-TX => retry ok (no writes)
+C02 Start PRACTICE crash post-commit pre-response => replay exact bytes
+C03 Turn PRACTICE crash pre-lock => retry ok
+C04 Turn PRACTICE crash post-commit pre-response => replay exact bytes
+C05 Turn FREEPLAY crash post-commit => replay exact bytes; no ledger
+C06 Turn TINDER crash post-commit => replay exact bytes; no ledger
+C07 End PRACTICE crash post-commit => replay exact bytes
+C08 End FREEPLAY crash post-commit => replay exact bytes; rewards 0
+C09 End TINDER crash post-commit => replay exact bytes; rewards 0
+C10 Swipe RIGHT crash post-match-upsert pre-response => replay exact bytes
+C11 409 IDEMP_HASH_MISMATCH => no writes
+C12 409 IDEMP_IN_FLIGHT => no writes
+C13 409 NEXT_INDEX_MISMATCH => no writes, no idem row
+C14 409 INVALID_STATUS => no writes, no idem row
+C15 429 RATE_LIMITED => no writes, no idem row
+C16 400 BAD_REQUEST => no writes, no idem row
+C17 404 SESSION_NOT_FOUND => no writes, no idem row
+C18 Admin PUT crash post-commit => replay exact bytes
+C19 Admin seed crash post-commit => replay exact bytes
+C20 Worker moodDeep crash => idempotent retry; no history edits"]
+
+OPERATOR_MISUSE_DEFENSE_MAP["OPERATOR_MISUSE_DEFENSE_MAP (SP-REGRESSION)
+M1 Envelope change => blocked by INV-01 validators+tests
+M2 Add mode/surface => blocked by token registry + NO_* locks
+M3 Allow floats => blocked by int-only parser
+M4 Truncate hooks => blocked by INV-11 reject
+M5 Store response as jsonb (reordered) => blocked by storedResponseCanonicalJson TEXT + SP-JSON
+M6 Stats include NO_REWARDS => blocked by practiceAgg view constraint
+M7 Ledger in FREEPLAY/TINDER => blocked by C10 trigger + whitelist guard
+M8 Change JSON escaping => blocked by SP-JSON unit tests + invariant tests
+M9 Omit data.meta => blocked by INV-META + META_EVERYWHERE_V1 tests"]
+
+ANTI_REGRESSION_SEAL["ANTI_REGRESSION_SEAL (SP-REGRESSION)
+Rerun full invariant suite if ANY change touches:
+- TOKEN_REGISTRY_V2 / ERROR_CODES_REGISTRY_V1 / enums / caps
+- META_EVERYWHERE_V1
+- ENVIRONMENT_CONTRACT_V1 numeric/text rules
+- SP-JSON canonicalization
+- idempotency replay or requestHash logic
+- NO_REWARDS whitelist/forbidden list or guards/triggers
+- END_REWARD_DETERMINISM_V1
+- practiceAgg scope view/query
+- AI output schemas/validation/fallback
+- prompt template resolution (P6.2)
+Additionally: any NEW table resembling '*stats*' or '*balance*' MUST include NO_REWARDS protections or build fails (policy gate)."]
+
+%% ---------------- Confidence gate (v2: clarifies NOWRITES + META) ----------------
+UNUSED_ARTIFACT_AUDIT_V1["UNUSED_ARTIFACT_AUDIT_V1 (AFSC REQUIRED — FAIL-CLOSED)
+Goal: prevent 'dead' spine artifacts that are listed/wired but never actually referenced/used.
+Rule:
+- Every AFSC artifact enumerated in SYSTEM_SPINE_OBJECT_V6 MUST appear at least once outside the spine-wiring block
+  (either referenced by another artifact node, or referenced by a layer node).
+Fail condition:
+- If any artifact is only present in spine wiring and nowhere else => FAIL (dead artifact).
+Evidence required in AFSC_VERIFICATION_LOG_V1:
+- unusedArtifacts: string[] (must be empty for PASS)."]
+
+AFSC_VERIFICATION_PROTOCOL_V2["AFSC_VERIFICATION_PROTOCOL_V2 (CONFIDENCE GATE — DEFINES WHAT A 'RUN' IS)
+A run is PASS only if ALL checks below are executed and recorded as counts + IDs:
+1) Spine artifact audit: every spine-listed artifact satisfies R0+R1 (count N/N).
+2) Schema audit: ENV_OK/ENV_ERR envelopes validated; unknown-key reject enforced (count N/N).
+3) Idempotency: replay exact bytes + hash mismatch + in-flight rules tested (count N/N).
+4) NOWRITES: hint: 'NO WRITES' refers to SocialGym PRIMARY DB writes. External/in-memory/edge rate limiter counters are allowed, but MUST NOT create PENDING idem rows (INV-14).
+5) Mode gates: ledger_entries never written in NO_REWARDS (count N/N).
+6) Ordering: NEXT_INDEX_MISMATCH produces 409 with NO primary-DB writes (count N/N).
+7) AI validation: invalid outputs trigger fail-closed fallback and hooks; forbidden keys rejected (count N/N).
+8) META: every success response includes data.meta (count N/N).
+9) End reward determinism: end reward only PRACTICE_HUB; exactly-once; deterministic (count N/N).
+Run-B MUST add NEW composed stress: crash-after-commit + retry-storm + schema-valid malicious AI + config mutation attempt.
+100% confidence allowed only if Run-A PASS and Run-B PASS with no invariant weakened and UNUSED_ARTIFACT_AUDIT satisfied."]
+
+AFSC_VERIFICATION_LOG_V1["AFSC_VERIFICATION_LOG_V1 (CONFIDENCE GATE REQUIRED — FAIL-CLOSED EVIDENCE LOG)
+runStatus: UNRUN  (allowed: UNRUN|FAIL|PASS)
+runId: ''
+ranAtUtc: ''
+spineAudit: {
+  spineListedArtifactsTotal:int,
+  linkedToSpine:int,
+  linkedToSpineObject:int,
+  missingR0:string[],
+  missingR1:string[],
+  unusedArtifacts:string[]  (MUST be empty for PASS)
+}
+testCounts: {
+  envelopesValidated:int,
+  unknownKeyRejectOn:int(0|1),
+  dupKeyRejectOn:int(0|1),
+  idemReplayExactBytes:int,
+  idemInFlight:int,
+  idemHashMismatch:int,
+  failFastNoPrimaryDbWrites:int,
+  failFastNoPendingIdem:int,
+  noLedgerInNoRewards:int,
+  nextIndexMismatchNoPrimaryDbWrites:int,
+  aiInvalidJsonFallback:int,
+  aiForbiddenKeysRejected:int,
+  configMissingFailClosed:int,
+  metaEverywhere:int,
+  endRewardDeterminism:int
+}
+evidence: [{ testId:string, traceId:string, logRef:string }]
+Rule: This log MUST NOT claim PASS unless evidence list is non-empty and all counts are provided."]
+
+%% ---------------- MVP Topology ----------------
+Mobile["Mobile App"] --> PRACTICE["PRACTICE_HUB (rewarded)"]
+Mobile --> FREEPLAY["FREEPLAY (NO_REWARDS)"]
+Mobile --> TINDER["TINDER_SWIPE (NO_REWARDS)"]
+
+Admin["Admin Dashboard"] --> AdminAPI["Admin API (config/meta only)"]
+
+Mobile --> CoreAPI["Core Backend API"]
+CoreAPI --> Auth["Auth (JWT)"]
+CoreAPI --> Catalog["Catalog (read-only lists)"]
+CoreAPI --> Sessions["Sessions (start/turn/end/pause/resume/abort)"]
+CoreAPI --> TinderAPI["Tinder (swipe + match + optional auto-start)"]
+CoreAPI --> Stats["Stats (PRACTICE_ONLY aggregates + balances VIEW)"]
+CoreAPI --> AdminAPI
+
+PRACTICE --> Sessions
+FREEPLAY --> Sessions
+TINDER --> TinderAPI
+TinderAPI --> Sessions
+
+MVP_LOCK["MVP_LOCK
+modes_3_only
+surfaces_3_only
+practice_rewards_only
+single_active_session
+expectedNextIndex_required
+idempotency_required
+NO_REWARDS enforcement
+success envelope only
+data.meta everywhere
+balances VIEW only
+checks x5 only
+int-only numeric domains
+null forbidden by default
+SP-JSON exact bytes"]
+
+SYSTEM_SPINE --- SP_IDS
+SYSTEM_SPINE --- SYSTEM_SPINE_OBJECT_V6
+
+%% =================== SPINE-LISTED ARTIFACT EDGES (CANONICAL; SATISFIES R0/R1) ===================
+
+%% R0
+SYSTEM_SPINE --- ARTIFACT_SCOPE_RULE_V1
+SYSTEM_SPINE --- TOKEN_REGISTRY_V2
+SYSTEM_SPINE --- ERROR_CODES_REGISTRY_V1
+SYSTEM_SPINE --- META_EVERYWHERE_V1
+SYSTEM_SPINE --- TOKENS0
+SYSTEM_SPINE --- ENVIRONMENT_CONTRACT_V1
+SYSTEM_SPINE --- GLOBAL_CANONICAL_JSON_V1
+SYSTEM_SPINE --- NULLABILITY_GLOBAL_V1
+SYSTEM_SPINE --- TIEBREAK_GLOBAL_V1
+SYSTEM_SPINE --- DO_NOT_OPTIMIZE_V1
+SYSTEM_SPINE --- EXECUTION_PROTOCOL_V1
+SYSTEM_SPINE --- NETWORK_FAILURE_POLICY_V1
+SYSTEM_SPINE --- GET_CACHE_POLICY_V1
+SYSTEM_SPINE --- CLIENT_RETRY_RULES_V1
+SYSTEM_SPINE --- SUBSCRIPTION_CONTRACT_V1
+SYSTEM_SPINE --- ENTITLEMENTS_SCHEMA_V1
+SYSTEM_SPINE --- PAYWALL_POLICY_V1
+SYSTEM_SPINE --- ENTITLEMENT_GATES_V1
+SYSTEM_SPINE --- UNUSED_ARTIFACT_AUDIT_V1
+
+SYSTEM_SPINE --- INVARIANT_LEDGER_V2
+
+SYSTEM_SPINE --- ORDER
+SYSTEM_SPINE --- TEXTN
+SYSTEM_SPINE --- TRUNC
+
+SYSTEM_SPINE --- IDEMP_SCOPE
+SYSTEM_SPINE --- REQHASH
+SYSTEM_SPINE --- IDEMP_MATRIX
+SYSTEM_SPINE --- IDEMP_4XX
+SYSTEM_SPINE --- L2_LOCKIDEMP
+SYSTEM_SPINE --- L2_IDEMP_CREATE
+SYSTEM_SPINE --- L2_IDEMP_DONE
+
+SYSTEM_SPINE --- NOREW_WHITELIST
+SYSTEM_SPINE --- NOREW_REG
+SYSTEM_SPINE --- BALVIEW
+SYSTEM_SPINE --- PRACTV
+SYSTEM_SPINE --- END_REWARD_DETERMINISM_V1
+
+SYSTEM_SPINE --- C1
+SYSTEM_SPINE --- C2
+SYSTEM_SPINE --- C3
+SYSTEM_SPINE --- C4
+SYSTEM_SPINE --- C5
+SYSTEM_SPINE --- C6
+SYSTEM_SPINE --- C7
+SYSTEM_SPINE --- C8
+SYSTEM_SPINE --- C9
+SYSTEM_SPINE --- C10
+SYSTEM_SPINE --- C11
+SYSTEM_SPINE --- C12
+SYSTEM_SPINE --- C13
+SYSTEM_SPINE --- C14
+SYSTEM_SPINE --- C24
+SYSTEM_SPINE --- C25
+SYSTEM_SPINE --- C30
+
+SYSTEM_SPINE --- L5_LOCK
+SYSTEM_SPINE --- MERGE5
+SYSTEM_SPINE --- OUT_MICRO
+SYSTEM_SPINE --- OUT_END
+SYSTEM_SPINE --- OUT_STATS
+SYSTEM_SPINE --- VAL5
+SYSTEM_SPINE --- SAFE5
+
+SYSTEM_SPINE --- L2_RULESET
+SYSTEM_SPINE --- L2_LEDGER_TURN
+SYSTEM_SPINE --- L2_LEDGER_END
+SYSTEM_SPINE --- L2_NOLEDGER
+
+SYSTEM_SPINE --- STATS_SCHEMA
+
+SYSTEM_SPINE --- ERROR_LATTICE_V1
+SYSTEM_SPINE --- E401
+SYSTEM_SPINE --- E404
+SYSTEM_SPINE --- E409_ACTIVE
+SYSTEM_SPINE --- E409_INFLIGHT
+SYSTEM_SPINE --- E409_HASH
+SYSTEM_SPINE --- E409_INDEX
+SYSTEM_SPINE --- E409_BLOCK
+SYSTEM_SPINE --- E429
+SYSTEM_SPINE --- E500
+
+SYSTEM_SPINE --- CRASH_REPLAY_MODE_MATRIX
+SYSTEM_SPINE --- COMBINATORIAL_STRESS_TABLE
+SYSTEM_SPINE --- END_TO_END_TRACE_V6
+SYSTEM_SPINE --- AFSC_VERIFICATION_PROTOCOL_V2
+SYSTEM_SPINE --- AFSC_VERIFICATION_LOG_V1
+SYSTEM_SPINE --- OPERATOR_MISUSE_DEFENSE_MAP
+SYSTEM_SPINE --- ANTI_REGRESSION_SEAL
+
+%% R1
+SYSTEM_SPINE_OBJECT_V6 --- SP_IDS
+SYSTEM_SPINE_OBJECT_V6 --- ARTIFACT_SCOPE_RULE_V1
+SYSTEM_SPINE_OBJECT_V6 --- TOKEN_REGISTRY_V2
+SYSTEM_SPINE_OBJECT_V6 --- ERROR_CODES_REGISTRY_V1
+SYSTEM_SPINE_OBJECT_V6 --- META_EVERYWHERE_V1
+SYSTEM_SPINE_OBJECT_V6 --- TOKENS0
+SYSTEM_SPINE_OBJECT_V6 --- ENVIRONMENT_CONTRACT_V1
+SYSTEM_SPINE_OBJECT_V6 --- GLOBAL_CANONICAL_JSON_V1
+SYSTEM_SPINE_OBJECT_V6 --- NULLABILITY_GLOBAL_V1
+SYSTEM_SPINE_OBJECT_V6 --- TIEBREAK_GLOBAL_V1
+SYSTEM_SPINE_OBJECT_V6 --- DO_NOT_OPTIMIZE_V1
+SYSTEM_SPINE_OBJECT_V6 --- NETWORK_FAILURE_POLICY_V1
+SYSTEM_SPINE_OBJECT_V6 --- GET_CACHE_POLICY_V1
+SYSTEM_SPINE_OBJECT_V6 --- CLIENT_RETRY_RULES_V1
+SYSTEM_SPINE_OBJECT_V6 --- SUBSCRIPTION_CONTRACT_V1
+SYSTEM_SPINE_OBJECT_V6 --- ENTITLEMENTS_SCHEMA_V1
+SYSTEM_SPINE_OBJECT_V6 --- PAYWALL_POLICY_V1
+SYSTEM_SPINE_OBJECT_V6 --- ENTITLEMENT_GATES_V1
+SYSTEM_SPINE_OBJECT_V6 --- UNUSED_ARTIFACT_AUDIT_V1
+
+SYSTEM_SPINE_OBJECT_V6 --- INVARIANT_LEDGER_V2
+
+SYSTEM_SPINE_OBJECT_V6 --- ORDER
+SYSTEM_SPINE_OBJECT_V6 --- TEXTN
+SYSTEM_SPINE_OBJECT_V6 --- TRUNC
+
+SYSTEM_SPINE_OBJECT_V6 --- IDEMP_SCOPE
+SYSTEM_SPINE_OBJECT_V6 --- REQHASH
+SYSTEM_SPINE_OBJECT_V6 --- IDEMP_MATRIX
+SYSTEM_SPINE_OBJECT_V6 --- IDEMP_4XX
+SYSTEM_SPINE_OBJECT_V6 --- L2_LOCKIDEMP
+SYSTEM_SPINE_OBJECT_V6 --- L2_IDEMP_CREATE
+SYSTEM_SPINE_OBJECT_V6 --- L2_IDEMP_DONE
+
+SYSTEM_SPINE_OBJECT_V6 --- NOREW_WHITELIST
+SYSTEM_SPINE_OBJECT_V6 --- NOREW_REG
+SYSTEM_SPINE_OBJECT_V6 --- BALVIEW
+SYSTEM_SPINE_OBJECT_V6 --- PRACTV
+SYSTEM_SPINE_OBJECT_V6 --- END_REWARD_DETERMINISM_V1
+
+SYSTEM_SPINE_OBJECT_V6 --- C1
+SYSTEM_SPINE_OBJECT_V6 --- C2
+SYSTEM_SPINE_OBJECT_V6 --- C3
+SYSTEM_SPINE_OBJECT_V6 --- C4
+SYSTEM_SPINE_OBJECT_V6 --- C5
+SYSTEM_SPINE_OBJECT_V6 --- C6
+SYSTEM_SPINE_OBJECT_V6 --- C7
+SYSTEM_SPINE_OBJECT_V6 --- C8
+SYSTEM_SPINE_OBJECT_V6 --- C9
+SYSTEM_SPINE_OBJECT_V6 --- C10
+SYSTEM_SPINE_OBJECT_V6 --- C11
+SYSTEM_SPINE_OBJECT_V6 --- C12
+SYSTEM_SPINE_OBJECT_V6 --- C13
+SYSTEM_SPINE_OBJECT_V6 --- C14
+SYSTEM_SPINE_OBJECT_V6 --- C24
+SYSTEM_SPINE_OBJECT_V6 --- C25
+SYSTEM_SPINE_OBJECT_V6 --- C30
+
+SYSTEM_SPINE_OBJECT_V6 --- L5_LOCK
+SYSTEM_SPINE_OBJECT_V6 --- MERGE5
+SYSTEM_SPINE_OBJECT_V6 --- OUT_MICRO
+SYSTEM_SPINE_OBJECT_V6 --- OUT_END
+SYSTEM_SPINE_OBJECT_V6 --- OUT_STATS
+SYSTEM_SPINE_OBJECT_V6 --- VAL5
+SYSTEM_SPINE_OBJECT_V6 --- SAFE5
+
+SYSTEM_SPINE_OBJECT_V6 --- L2_RULESET
+SYSTEM_SPINE_OBJECT_V6 --- L2_LEDGER_TURN
+SYSTEM_SPINE_OBJECT_V6 --- L2_LEDGER_END
+SYSTEM_SPINE_OBJECT_V6 --- L2_NOLEDGER
+
+SYSTEM_SPINE_OBJECT_V6 --- STATS_SCHEMA
+
+SYSTEM_SPINE_OBJECT_V6 --- ERROR_LATTICE_V1
+SYSTEM_SPINE_OBJECT_V6 --- E401
+SYSTEM_SPINE_OBJECT_V6 --- E404
+SYSTEM_SPINE_OBJECT_V6 --- E409_ACTIVE
+SYSTEM_SPINE_OBJECT_V6 --- E409_INFLIGHT
+SYSTEM_SPINE_OBJECT_V6 --- E409_HASH
+SYSTEM_SPINE_OBJECT_V6 --- E409_INDEX
+SYSTEM_SPINE_OBJECT_V6 --- E409_BLOCK
+SYSTEM_SPINE_OBJECT_V6 --- E429
+SYSTEM_SPINE_OBJECT_V6 --- E500
+
+SYSTEM_SPINE_OBJECT_V6 --- CRASH_REPLAY_MODE_MATRIX
+SYSTEM_SPINE_OBJECT_V6 --- COMBINATORIAL_STRESS_TABLE
+SYSTEM_SPINE_OBJECT_V6 --- END_TO_END_TRACE_V6
+SYSTEM_SPINE_OBJECT_V6 --- AFSC_VERIFICATION_PROTOCOL_V2
+SYSTEM_SPINE_OBJECT_V6 --- AFSC_VERIFICATION_LOG_V1
+SYSTEM_SPINE_OBJECT_V6 --- OPERATOR_MISUSE_DEFENSE_MAP
+SYSTEM_SPINE_OBJECT_V6 --- ANTI_REGRESSION_SEAL
+
+MVP_LOCK --- PRACTICE
+MVP_LOCK --- FREEPLAY
+MVP_LOCK --- TINDER
+MVP_LOCK --- Sessions
+MVP_LOCK --- Stats
+MVP_LOCK --- AdminAPI
+MVP_LOCK --- NOREW_REG
+MVP_LOCK --- META_EVERYWHERE_V1
+
+end
+
+%% =========================================================
+%% LAYER 1 — API CONTRACTS + FLOWS + ERROR LATTICE (S++ FINAL LOCK)
+%% =========================================================
+subgraph L1_CLUSTER["LAYER 1 — API CONTRACTS + FLOWS + ERROR LATTICE (S++ FINAL LOCK)"]
+direction TB
+L1["L1 — API/UX ENTRY<br/>Endpoints + JSON contracts + error codes"]
+L1 --> L1_ENUMS
+
+L1_ENUMS["CANONICAL ENUMS (verbatim)
+Mode: PRACTICE_HUB | FREEPLAY | TINDER_SWIPE
+SessionStatus: ACTIVE | PAUSED | ENDED | ABORTED
+SwipeDirection: LEFT | RIGHT
+GradeTier: S_PLUS | S | A | B | C | F
+PromptSurface: MICRO_IN_MISSION | MISSION_END | STATS_PAGE
+StatsScope: PRACTICE_ONLY"]
+
+L1_HEADERS["HEADERS
+ALL: Authorization: Bearer <JWT>, Content-Type: application/json
+POST (idempotent endpoints only): Idempotency-Key: REQUIRED"]
+
+ENV_OK["Success envelope ONLY:
+{ success:true, traceId:'t_01J0EXAMPLEULID0000000000', data: { meta: MetaV1, payload: object } }
+Rule: data.meta REQUIRED in every success response (META_EVERYWHERE_V1)"]
+
+ERROR_SCHEMA_V1["ERROR_SCHEMA_V1 (SINGLE CANONICAL ERROR CONTRACT)
+Envelope (error):
+{ success:false, traceId:'t_01J0EXAMPLEULID0000000000', error: ErrorV1 }
+
+ErrorV1 = {
+ code: one of ERROR_CODES_REGISTRY_V1,
+ message: string(1..280),
+ httpStatus: int,
+ layerOwner: 'L1'|'L2'|'L3'|'L4'|'L5',
+ userMessageKey: string(1..64),
+ recoverySteps: string[] (0..5),
+ details?: object
+}
+
+Rules (HARD):
+- Top-level keys MUST be ONLY {success, traceId, error}. (INV-01)
+- error MUST include ALL required keys above; details is optional.
+- error.httpStatus MUST equal the actual HTTP status code returned.
+- error.code MUST be in ERROR_CODES_REGISTRY_V1 (no free-text codes).
+- error.details (if present) MUST be a JSON object (SP-JSON compatible) and MUST NOT include PII."]
+
+ERROR_LATTICE_V1["ERROR_LATTICE_V1 (derived from ERROR_SCHEMA_V1)
+Canonical error object is ErrorV1 from ERROR_SCHEMA_V1.
+Required keys: code,message,httpStatus,layerOwner,userMessageKey,recoverySteps
+Optional keys: details
+Rule: error.code MUST be in ERROR_CODES_REGISTRY_V1.
+Rule: error.httpStatus MUST match actual HTTP status line.
+Rule: recoverySteps is an ordered list of user-actionable steps (0..5)."]
+
+NOWRITES["NO PRIMARY-DB WRITES guarantee:
+Any response with httpStatus in {400,401,403,404,409,429} MUST perform NO SocialGym PRIMARY DB writes,
+except reading existing idempotency row.
+Fail-fast errors MUST NOT create or leave behind a PENDING idempotency row (P6.1).
+External/in-memory rate limiter counters are allowed but cannot create PENDING idem rows."]
+
+IDEMP_SCOPE["IDEMPOTENCY SCOPE (POST ONLY)
+scopeTuple = (userId, endpointPathExact, Idempotency-Key)
+endpointPathExact MUST be EXACT path string (no query), one of:
+- /v1/sessions/start
+- /v1/sessions/turn
+- /v1/sessions/pause
+- /v1/sessions/resume
+- /v1/sessions/abort
+- /v1/sessions/end
+- /v1/tinder/swipe
+
+- /v1/entitlements/refresh
+- /v1/billing/revenuecat/verify-receipt
+- /v1/billing/revenuecat/rtbn
+- /v1/admin/seed/minimal
+- /v1/admin/categories/{code}
+- /v1/admin/category-defaults/{categoryCode}
+- /v1/admin/mission-templates/{id}
+- /v1/admin/scoring-profiles/{code}
+- /v1/admin/micro-feedback-profiles/{code}
+- /v1/admin/insight-packs/{code}
+- /v1/admin/rulesets/{code}
+- /v1/admin/prompt-templates/{code}
+- /v1/admin/tinder-profiles/{id}"]
+
+REQHASH["REQUEST_HASH_V1 (single source of truth)
+Inputs:
+- method (e.g., POST)
+- endpointPathExact (exact path bytes, no query)
+- userId (from JWT)
+- bodyCanonicalJson (SP-JSON canonical UTF-8 bytes for entire request body object)
+CanonicalString:
+joinWith('\\n', [
+ 'method=' + method,
+ 'path=' + endpointPathExact,
+ 'userId=' + userId,
+ 'bodyCanonicalJson=' + bodyCanonicalJson
+])
+requestHash = SHA256(UTF8(canonicalString))
+No other hashing variants allowed."]
+
+IDEMP_MATRIX["IDEMPOTENCY REPLAY MATRIX (POST)
+- exists + requestHash match + COMPLETED => replay storedStatus + storedResponseCanonicalJson EXACT UTF-8 bytes (SP-JSON), NO WRITES
+- exists + requestHash match + PENDING => 409 IDEMP_IN_FLIGHT, NO WRITES
+- exists + requestHash mismatch => 409 IDEMP_HASH_MISMATCH, NO WRITES
+- missing => proceed (after fail-fast validation), then create PENDING inside TX write path"]
+
+IDEMP_4XX["P6.1 FAIL-FAST IDEM ROW RULE
+If request returns {400,401,403,404,409,429} due to schema/alias/unknown keys/size bounds/null rules,
+ownership missing (404), ordering mismatch (409 NEXT_INDEX_MISMATCH),
+invalid transition/bad mode/active session conflict, or rate limit (429),
+Then server MUST NOT create or leave behind PENDING idempotency row.
+Idempotency rows exist only for requests that entered the execution write path."]
+
+ORDER["ORDERING LAW
+POST /v1/sessions/turn MUST include expectedNextIndex:int >=0.
+Mismatch => 409 NEXT_INDEX_MISMATCH with details.serverExpectedNextIndex, NO WRITES, NO idem row."]
+
+TEXTN["TEXT_NORMALIZATION_V1 (exact ordered pipeline; used by L2/L5)
+Given input text:
+1) Validate Unicode scalar values (reject invalid sequences / lone surrogates)
+2) Convert CRLF ('\\r\\n') to LF ('\\n')
+3) Trim ends (remove leading/trailing whitespace codepoints)
+4) NFC normalize
+5) Enforce max length by CODEPOINTS: len(textNormalized) <= TEXT_MAX_CODEPOINTS
+No collapsing internal whitespace; preserve internal whitespace exactly."]
+
+TRUNC["TRUNCATION POLICY (no silent truncation; reject only)
+- hooks: len > HOOKS_MAX => 400 HOOKS_OVER_CAP
+- highlights: len > HIGHLIGHTS_MAX => 400 HIGHLIGHTS_OVER_CAP
+- narrative: codepoints > 1200 => 400 NARRATIVE_OVER_CAP
+- shortFeedback: codepoints > SHORT_FEEDBACK_MAX_CODEPOINTS => 400 SHORT_FEEDBACK_OVER_CAP
+No truncate path exists in MVP."]
+
+MICRO_SCHEMA["MICRO_IN_MISSION schema (per accepted turn)
+micro = {
+ gradeTier, (server recomputed from checks)
+ checks: [{id:'c1'..'c5', pass:boolean}] len=5 EXACT,
+ hooks: string[] len 0..12 (HOOK_*), deduped+sorted ASC,
+ shortFeedback: string(1..140 codepoints),
+ moodLite: { valence:int -2..2, tension:int 0..4 }
+}"]
+
+END_SCHEMA["END_VIEW_CONTRACT_V1 (Mission End UI is SERVER-COMPUTED)
+Header:
+ • outcomeHeader: 'MISSION PASSED' | 'MISSION FAILED' (no 'mission ended')
+ • outcomeOneLiner: single sentence explaining pass/fail (SERVER picks via prompt packs)
+Score:
+ • missionScoreGrade: GradeTier (S_PLUS | S | A | B | C)
+ • scoreIsFinal: true (NOT average shown to user)
+Messages Block:
+ • bestMessage1: {turnIndex, userTextExcerpt, whyShownOneLiner}
+ • worstMessage1: {turnIndex, userTextExcerpt, whyShownOneLiner}
+Gate Block (conditional):
+ • shown ONLY if outcomeHeader == 'MISSION FAILED'
+ • gateHints: 0-2 hint prompts (NO gateName/code shown; hints are 'display prompts' per gate)
+Pass Reasons (conditional):
+ • shown ONLY if outcomeHeader == 'MISSION PASSED'
+ • passHighlights: 1-3 prompts based on triggered positive hooks / emotional moments
+Mood Timeline Preview (Mission End ONLY):
+ • moodTimeline: points per user message (dots; connected line)
+ • onDotTap shows {userTextExcerpt, aiMicroReactionLabel, moodDeltaLabel}
+ • NOT exposed on Stats page (preview only)
+Tabs:
+ • Tips tab: shows 2-5 actionable tips (prompt packs)
+ • Advanced tab: PREMIUM ONLY
+ • Message Analyzer: PREMIUM ONLY (drag/drop pre-flagged messages; pre-analyzed)"]
+END_VIEW_PICK_RULES_V1["END_VIEW_PICK_RULES_V1 (deterministic)
+• bestMessage1 = highest grade among user turns (S_PLUS>S>A>B>C); tie-break: earliest turnIndex
+• worstMessage1 = lowest grade among user turns (C<B<A<S<S_PLUS); tie-break: earliest turnIndex
+• whyShownOneLiner MUST map to {hookTriggered | moodDelta | gateEffect} via prompt packs (server-selected)
+• Excerpts are server-trimmed, UTF-8 normalized, max 140 chars"]
+
+GATE_HINTS_POLICY_V1["GATE_HINTS_POLICY_V1
+• Gate has: gateCode (internal), gateName (internal), displayPrompts[] (user-facing)
+• If mission FAILED: show up to 2 displayPrompts for the highest-impact missed gates
+• Never reveal gateCode/gateName; never show numeric thresholds; hints are behavioral only
+• If mission PASSED: DO NOT show missed gates"]
+
+MOOD_TIMELINE_CONTRACT_V1["MOOD_TIMELINE_CONTRACT_V1
+• moodTimeline.points[] length == number of USER turns in mission
+• Each point: {turnIndex, moodValue0to100, moodDeltaLabel, userTextExcerpt}
+• moodValue is authoritative server moodState snapshot AFTER processing each user turn
+• Dot tap reveals {userTextExcerpt, aiMicroReactionLabel, moodDeltaLabel}
+• Mood timeline is displayed ONLY at Mission End (preview) and is never stored/shown on Stats page UI"]
+
+END_VIEW_BUILDER_V1["END_VIEW_BUILDER_V1 (server pipeline)
+Inputs: missionRun(turns), perTurnGrades, hooksTriggered, gatesStatus, moodStateHistory
+Steps:
+1) compute missionOutcome (PASSED/FAILED) from gate rules + min-grade policies
+2) choose outcomeOneLiner from prompt packs (outcome + top failure/highlight)
+3) select bestMessage1/worstMessage1 via END_VIEW_PICK_RULES_V1
+4) if FAILED -> select gateHints via GATE_HINTS_POLICY_V1
+5) if PASSED -> select passHighlights from positive hooks / emotional moments
+6) build moodTimeline using MOOD_TIMELINE_CONTRACT_V1 from moodStateHistory
+7) build Tips tab prompts from 'what to do next' packs (mode-aware)
+8) assemble final END_VIEW_CONTRACT_V1 payload for UI (AI never decides outcome/grades)"]
+
+
+STATS_LITE_SCHEMA["STATS_OVERVIEW_SCHEMA_V3 (Stats > Overview, always available)<br/>Tiles: Social Score (locked until 20 PASSED Practice missions), Weekly XP, Coins, Gems<br/>Social Score tile opens SocialScore screen (Leaderboard is FREE).<br/>Also: PremiumStatus + nextUnlock hints (soft upsell)"]
+
+
+SOCIAL_SCORE_CONTRACT_V1["SOCIAL_SCORE_CONTRACT_V1 (Server-authoritative)<br/>Compute Social Score from mission summaries.<br/>Eligibility: 20 PASSED Practice missions (rolling sample).<br/>Samples: last 20 PASSED Practice missions; FreePlay/Tinder excluded.<br/>Outputs: socialScoreNumeric 0..100 + socialScoreGrade {S_PLUS,S,A,B,C,D}<br/>UI: show numeric + grade + progress (0..20) + 'what counts' explainer."] 
+
+WEEKLY_TOURNAMENT_LEADERBOARD_V1["WEEKLY_TOURNAMENT_LEADERBOARD_V1 (FREE feature)<br/>Leaderboard shows Top 50 worldwide for current tournament week.<br/>Week window: Monday 00:00 UTC -> next Monday 00:00 UTC (hard reset).<br/>WeeklyScore: Social Score computed from PASSED Practice missions within the week, using most recent up to 20 samples.<br/>Eligibility for ranking: at least 10 PASSED missions in week AND missions across >=3 distinct UTC days (anti-snipe).<br/>Anti-abuse cap: count max 10 PASSED missions per UTC day toward weekly score (extra missions allowed but not counted).<br/>Rewards: rank #1 big reward, #2/#3 smaller (Coins+Gems). Rewards granted once via idempotent weekly grant key."] 
+
+STATS_PAGE --> SOCIAL_SCORE_CONTRACT_V1
+STATS_PAGE --> WEEKLY_TOURNAMENT_LEADERBOARD_V1
+
+
+MSG_ANALYZER_RESULT_SCHEMA_V1["MSG_ANALYZER_RESULT_SCHEMA_V1 (PREMIUM)<br/>200 data: {message:{text, turnIndex}, analysis:{pickedBecause:[reasonCode], traitImpacts:{trait:+/-float}, moodEffectPct:int, hooks:{positive:HookHitV1[](len 0..20), negative:HookHitV1[](len 0..20)}, gateEffects:[{gateCode, effect:HELPED|HURT}], coach:{doNext:string, rewriteSuggestions:[string]}} }"]
+CATEGORY_DEEP_INSIGHTS_SCHEMA_V1["CATEGORY_DEEP_INSIGHTS_SCHEMA_V1 (PREMIUM + CATEGORY_GOLD)<br/>200 data: {categoryCode, categoryGrade:S_PLUS|S|A, counts:{missionsTotal:int, completed:int, passed:int}, successRate: passed / completed (completed includes pass+fail; NOT started), top3:[{text, whyChosen, coachPromptId}], worst3:[{text, whyChosen, coachPromptId}] }<br/>Gate: allowed only if categoryStatus==GOLD (all missions in category completed)."]
+PRACTICE_HUB_CATEGORY_UI_CONTRACT_V2["PRACTICE_HUB_CATEGORY_UI_CONTRACT_V2 (client UX contract)<br/>Each category section shows title (top-left) + Deep Insights button (top-right).<br/>Under title: horizontal scrollable mission cards.<br/>Mission card state: LOCKED / AVAILABLE / COMPLETED (COMPLETED uses green template).<br/>Category completion: when ALL missions are completed ⇒ category turns GOLD via animation; only GOLD categories can open Deep Insights.<br/>Deep Insights is PREMIUM-only; non-premium ⇒ paywall."]
+data = {
+ meta:{metaRevision,versionHash},
+ balances: { xp:int, coins:int },
+ practiceAgg: {
+  sessionsCount:int,
+  gradeTierNumericSum:int,
+  avgGradeTierNumeric:int,
+  avgGradeTier:GradeTier
+ },
+ highlights: { best3: TurnRef[], worst3: TurnRef[] },
+ aiPresentation: {
+  scope:'PRACTICE_ONLY',
+  insights: { best3: InsightItem[], worst3: InsightItem[] },
+  narrative: string(0..1200 codepoints),
+  hooks: string[] (0..12)
+ }
+}
+STATS_SCHEMA["STATS_PAGE_SCHEMA_V3 (Stats tabs)<br/>Tabs: Performance (weekly), Advanced (trends + traits + insights), Tips (how-to + upsell), Message Analyzer (Premium)<br/>Rule: Mood Timeline is NOT shown in Stats (mission-end preview only)"]
+
+
+EP_STATE["GET /v1/sessions/state?sessionId=SESSION_ID&pageSize=PAGE_SIZE_1_200&cursor=CURSOR_OPT
+200 data:{
+ meta,
+ session:{id,mode,status,expectedNextIndex:int},
+ turnsPage:{
+  items: TurnItem[],
+  nextCursor?: string (omitted if no more)
+ }
+}
+TurnItem = {
+ turnIndex:int,
+ sender:'USER'|'AI',
+ senderOrder:int (USER=0, AI=1),
+ textNormalized:string,
+ micro?: MICRO_IN_MISSION (present ONLY on AI row),
+ rewardsApplied?: {xp:int, coins:int} (present ONLY on AI row; 0 for NO_REWARDS)
+}
+Ordering: (turnIndex asc, senderOrder asc)
+Pagination: pageSize default 50, max 200 (pageSize optional), cursor opaque
+Errors: 401, 404 SESSION_NOT_FOUND, 429, 500"]
+
+EP_START["POST /v1/sessions/start (idempotent)
+STRICT body (unknown keys or alias keys => 400):
+Case PRACTICE: { mode:'PRACTICE_HUB', missionTemplateId:string }
+Case FREEPLAY-A: { mode:'FREEPLAY', scenarioText:string } (selections forbidden)
+Case FREEPLAY-B: { mode:'FREEPLAY', selections:{ personaCode?:string, locationCode?:string, difficultyCode?:string, objectiveCode?:string } } (scenarioText forbidden)
+Case TINDER: { mode:'TINDER_SWIPE', tinderProfileId:string, matchId:string }
+201 data:{ meta, session:{id,mode,status:'ACTIVE',expectedNextIndex:int=0} }
+Errors:
+400 BAD_REQUEST|START_SCHEMA_INVALID|ALIAS_FORBIDDEN|NUMERIC_DOMAIN_INVALID
+401 AUTH_REQUIRED
+409 ACTIVE_EXISTS|IDEMP_IN_FLIGHT|IDEMP_HASH_MISMATCH
+429 RATE_LIMITED
+500 INTERNAL
+Fail-fast errors => NO WRITES + NO idem row (P6.1)."]
+
+EP_TURN["POST /v1/sessions/turn (idempotent)
+STRICT body: { sessionId:string, text:string, expectedNextIndex:int }
+textNormalized per TEXT_NORMALIZATION_V1
+200 data:{
+ meta,
+ sessionId,
+ assistantText:string,
+ micro: MICRO_IN_MISSION,
+ expectedNextIndex:int,
+ rewardsApplied:{xp:int, coins:int}
+}
+Errors:
+400 BAD_REQUEST|TURN_SCHEMA_INVALID|ALIAS_FORBIDDEN|NUMERIC_DOMAIN_INVALID|HOOKS_OVER_CAP|SHORT_FEEDBACK_OVER_CAP
+401 AUTH_REQUIRED
+404 SESSION_NOT_FOUND
+409 NEXT_INDEX_MISMATCH|SESSION_BLOCKS|INVALID_STATUS|IDEMP_IN_FLIGHT|IDEMP_HASH_MISMATCH
+429 RATE_LIMITED
+500 INTERNAL
+Fail-fast errors => NO WRITES + NO idem row (P6.1)."]
+
+EP_PAUSE["POST /v1/sessions/pause (idempotent)
+STRICT body:{sessionId}
+Allowed ONLY if mode=FREEPLAY and status=ACTIVE
+200 data:{ meta, status:'PAUSED' }
+Errors: 400 BAD_REQUEST|ALIAS_FORBIDDEN, 401, 404, 409 BAD_MODE|INVALID_STATUS|ACTIVE_EXISTS|IDEMP_*, 429, 500
+Fail-fast errors => NO WRITES + NO idem row (P6.1)."]
+
+EP_RESUME["POST /v1/sessions/resume (idempotent)
+STRICT body:{sessionId}
+Allowed ONLY if mode=FREEPLAY and status=PAUSED and no other ACTIVE exists
+200 data:{ meta, status:'ACTIVE' }
+Errors as above + 409 ACTIVE_EXISTS
+Fail-fast errors => NO WRITES + NO idem row (P6.1)."]
+
+EP_ABORT["POST /v1/sessions/abort (idempotent)
+STRICT body:{sessionId}
+Allowed ONLY if mode=FREEPLAY and status in {ACTIVE,PAUSED}
+200 data:{ meta, status:'ABORTED' }
+Errors as above
+Fail-fast errors => NO WRITES + NO idem row (P6.1)."]
+
+EP_END["POST /v1/sessions/end (idempotent)
+STRICT body:{sessionId}
+Allowed ONLY if status=ACTIVE (PAUSED end => 409 INVALID_STATUS)
+200 data: END_SCHEMA (includes meta)
+Errors as above
+Fail-fast errors => NO WRITES + NO idem row (P6.1)."]
+
+EP_SWIPE["POST /v1/tinder/swipe (idempotent)
+STRICT body:{ tinderProfileId:string, direction:'LEFT'|'RIGHT' }
+200 data:{ meta, match:{id,matched:boolean}, sessionStarted:boolean, sessionId?:string }
+Rules:
+- LEFT => matched=false; sessionStarted=false
+- RIGHT => upsert match unique(userId,tinderProfileId); matched=true
+- match.id determinism: matchId = 'm_' + HEX(SHA256(UTF8(userId + '|' + tinderProfileId)))[0..31]
+- RIGHT auto-start attempt serialized: if ACTIVE exists => sessionStarted=false (match still persists)
+Errors: 400 BAD_REQUEST|ALIAS_FORBIDDEN, 401, 409 IDEMP_*, 429, 500
+Fail-fast errors => NO WRITES + NO idem row (P6.1)."]
+
+EP_STATS_OVERVIEW["GET /v1/stats/overview (auth)<br/>200 data: STATS_LITE_SCHEMA<br/>Errors: 401, 429, 500"]
+EP_STATS_ADV["GET /v1/stats/advanced (auth)<br/>Requires: PREMIUM<br/>200 data: STATS_SCHEMA<br/>Errors: 401, 402 PAYWALL, 429, 500"]
+EP_MSG_ANALYZER_CAND["GET /v1/stats/message-analyzer/candidates (auth)<br/>Requires: PREMIUM<br/>200 data: MSG_ANALYZER_CANDIDATES_SCHEMA_V1<br/>Errors: 401, 402 PAYWALL, 429, 500"]
+EP_MSG_ANALYZER_RUN["POST /v1/stats/message-analyzer/analyze (auth)<br/>Requires: PREMIUM<br/>Body: {sessionId, turnIndex}<br/>200 data: MSG_ANALYZER_RESULT_SCHEMA_V1<br/>Errors: 401, 402 PAYWALL, 429, 500"]
+EP_CATEGORY_DEEP_INSIGHTS["GET /v1/stats/category/:categoryCode/deep-insights (auth)<br/>Requires: PREMIUM + CATEGORY_GOLD<br/>200 data: CATEGORY_DEEP_INSIGHTS_SCHEMA_V1<br/>Errors: 401, 402 PAYWALL, 403 CATEGORY_NOT_COMPLETE, 429, 500"]
+
+%% ---------- Error lattice ----------
+ERROR_LATTICE_V1["ERROR_LATTICE_V1 format:
+error.code + httpStatus + layerOwner + userMessageKey + recoverySteps[]
+Rule: error.code MUST be in ERROR_CODES_REGISTRY_V1."]
+
+E401["401 AUTH_REQUIRED
+Recovery: re-auth; do NOT reuse Idempotency-Key unless request was never sent"]
+
+E404["404 SESSION_NOT_FOUND
+Recovery: call GET /v1/sessions/active; do not retry POST"]
+
+E409_ACTIVE["409 ACTIVE_EXISTS
+Recovery: GET /v1/sessions/active; continue existing or end it"]
+
+E409_INFLIGHT["409 IDEMP_IN_FLIGHT
+Recovery: backoff then poll GET /v1/sessions/state; retry SAME request with SAME Idempotency-Key only after pending cleared"]
+
+E409_HASH["409 IDEMP_HASH_MISMATCH
+Recovery: generate NEW Idempotency-Key and resend intended body"]
+
+E409_INDEX["409 NEXT_INDEX_MISMATCH
+Recovery: GET /v1/sessions/state; resend with corrected expectedNextIndex"]
+
+E409_BLOCK["409 SESSION_BLOCKS / INVALID_STATUS / BAD_MODE
+Recovery: resume/end/abort or fix mode; do not spam"]
+
+E429["429 RATE_LIMITED
+Retry policy: exponential backoff with jitter (base=250ms, factor=2, max=8s, attempts<=5)
+Rule: 429 is fail-fast => NO PRIMARY DB WRITES and NO idem row creation"]
+
+E500["500 INTERNAL
+Recovery: if POST had Idempotency-Key, retry same request with same key after backoff; if repeats 3 times, report traceId"]
+
+%% ---------- User flows ----------
+FLOW_P["PRACTICE_HUB flow:
+GET catalog/practice -> POST sessions/start -> (turn loop) -> POST sessions/end -> GET stats/overview"]
+
+FLOW_F["FREEPLAY flow:
+GET catalog/freeplay_options -> POST sessions/start -> (turn loop) -> optional pause/resume -> abort OR end (rewards 0)"]
+
+FLOW_T["TINDER flow:
+GET catalog/tinder_profiles -> POST tinder/swipe -> if sessionStarted then (turn loop) -> end (rewards 0)"]
+
+
+%% ---------- Mission UX (explicit, legacy-preserving) ----------
+FLOW_MISSION_START_UI["MISSION START — User-visible UX<br/>1) Tap mission card (Practice / Freeplay / Tinder)<br/>2) Client checks Entitlements+Limits (soft paywall if blocked)<br/>3) POST /v1/sessions/start (idempotent) -> sessionId + missionMeta + modeFlags<br/>4) Open Mission Chat: objectives header + minimal progress; NO numeric scoring"]
+FLOW_MISSION_TURN_UI["TURN LOOP — User-visible UX<br/>POST /v1/sessions/turn (expectedNextIndex)<br/>UI shows: AI reply + micro feedback (rarity/emoji; XP/Coin popups if rewards allowed) + subtle mood indicator<br/>Invariant: DO NOT show numeric scores in-mission (only end-grade)"]
+FLOW_MISSION_END_UI["MISSION END — User-visible UX<br/>POST /v1/sessions/end (or server ends on final turn)<br/>Header: Mission PASSED / FAILED (+ 1-sentence fail reason if failed)<br/>Mission Score: Grade ∈ {C,B,A,S,S+}; Rewards tiles (0 for NO_REWARDS)<br/>Top1 & Bottom1 messages: whyChosen + improvementPrompt<br/>Gate summary: only on FAIL (rotating prompts); on PASS show whyPassed + positive hooks<br/>Mood timeline preview: dots per user msg; tap dot = userText + AI reaction; full timeline Premium"]
+FLOW_MISSION_END_ACTIONS["End actions: Practice Again | Back to Missions | View Full Stats (tier-gated)"]
+FLOW_MISSION_START_UI --> EP_ENTITLEMENTS
+FLOW_MISSION_START_UI --> EP_START
+FLOW_MISSION_TURN_UI --> EP_TURN
+FLOW_MISSION_END_UI --> EP_END
+FLOW_MISSION_END_UI --> END_SCHEMA
+FLOW_MISSION_END_UI --> STATS_LITE_SCHEMA
+FLOW_MISSION_END_UI --> STATS_SCHEMA
+FLOW_MISSION_END_UI --> FLOW_MISSION_END_ACTIONS
+
+end
+
+%% =========================================================
+%% LAYER 2 — TURN + END ENGINE (S++ FINAL LOCK, DETERMINISTIC)
+%% =========================================================
+subgraph L2_CLUSTER["LAYER 2 — TURN + END ENGINE (S++ FINAL LOCK, DETERMINISTIC)"]
+direction TB
+L2["L2 — ENGINE ENTRY<br/>Determinism + idempotency + TX boundaries"]
+L2 --> L2_LOCKIDEMP
+
+L2_LOCKIDEMP["IDEMP_TRY_LOCK + LOOKUP (shared)
+- Advisory lock on (userId, endpointPathExact, idemKey)
+- If lock fails => 409 IDEMP_IN_FLIGHT (no writes)
+- If row exists:
+  * COMPLETED + hash match => replay storedStatus + storedResponseCanonicalJson EXACT bytes, no writes
+  * PENDING + hash match => 409 IDEMP_IN_FLIGHT, no writes
+  * hash mismatch => 409 IDEMP_HASH_MISMATCH, no writes
+- If not found => proceed to TX write path"]
+
+L2_IDEMP_CREATE["IDEMP_CREATE PENDING (inside TX)
+INSERT idempotency_keys(userId, endpointPathExact, idemKey, requestHash, status='PENDING')
+Unique: (userId, endpointPath, idemKey)"]
+
+L2_IDEMP_DONE["IDEMP_COMPLETE (inside TX)
+Update idempotency row:
+status='COMPLETED'
+storedStatus=int
+storedResponseCanonicalJson = SP-JSON canonical envelope bytes of response (includes data.meta)
+completedAt=now(UTC)"]
+
+
+%% ---------- Start Engine (POST /v1/sessions/start) ----------
+L2_START_ENTRY["START ENGINE (POST /v1/sessions/start)
+Purpose: create new session shell + initial state; server-authoritative"]
+L2_START_VALIDATE["START_VALIDATE
+- validate auth + request schema
+- validate mode in {PRACTICE_HUB, FREEPLAY, TINDER_SWIPE}
+- enforce SINGLE_ACTIVE_SESSION (Layer3)
+- enforce ENTITLEMENT_GATES_V1 (FREE quotas)
+Fail-fast on violation => 403/409 with NOWRITES + no PENDING idem row (INV-14)"]
+L2_START_TX["START_TX (single TX)
+Writes (allowed): sessions, session_state, session_turns(0), rewards_ledger(ONLY if mode=PRACTICE_HUB), user_balances(ONLY if mode=PRACTICE_HUB and rewards granted at start = NONE by default)
+NO_REWARDS modes (FREEPLAY/TINDER) MUST NOT write rewards ledger or balances (NOREW_FORBIDDEN_WRITES_V1)"]
+L2_START_RETURN["Return: sessionId + state snapshot
+No AI generation here."]
+
+%% Flow
+L2_START_ENTRY --> L2_START_VALIDATE
+L2_START_VALIDATE -->|ok| L2_IDEMP_LOCK
+L2_IDEMP_LOCK --> L2_IDEMP_LOOKUP
+L2_IDEMP_LOOKUP --> L2_START_TX
+L2_START_TX --> L2_IDEMP_CREATE
+L2_IDEMP_CREATE --> L2_IDEMP_COMMIT
+L2_IDEMP_COMMIT --> L2_IDEMP_DONE
+L2_IDEMP_DONE --> L2_START_RETURN
+
+%% ---------- Tinder Swipe Engine (POST /v1/tinder/swipe) ----------
+L2_SWIPE_ENTRY["TINDER_SWIPE ENGINE (POST /v1/tinder/swipe)
+Purpose: record swipe event; optionally create match + start Tinder session"]
+L2_SWIPE_VALIDATE["SWIPE_VALIDATE
+- validate auth + tinderProfileId + direction
+- enforce ENTITLEMENT_GATES_V1: FREE swipe events <=1 per rolling 72h
+Fail-fast => 403 QUOTA_EXCEEDED w/ paywall.retryAtUtc (PAYWALL_POLICY_V1)"]
+L2_SWIPE_TX["SWIPE_TX (single TX)
+Writes (allowed in NO_REWARDS):
+- tinder_swipe_events (append-only)
+- tinder_matches (upsert only)
+- sessions + session_state (if match starts a session)
+Forbidden (NO_REWARDS): rewards_ledger, user_balances, any XP/coins writes"]
+L2_SWIPE_RETURN["Return: {swipeRecorded:true, matched:boolean, sessionStarted?:boolean, sessionId?:string}
+If sessionStarted => client continues via /v1/sessions/turn"]
+
+%% Flow
+L2_SWIPE_ENTRY --> L2_SWIPE_VALIDATE
+L2_SWIPE_VALIDATE -->|ok| L2_IDEMP_LOCK
+L2_IDEMP_LOCK --> L2_IDEMP_LOOKUP
+L2_IDEMP_LOOKUP --> L2_SWIPE_TX
+L2_SWIPE_TX --> L2_IDEMP_CREATE
+L2_IDEMP_CREATE --> L2_IDEMP_COMMIT
+L2_IDEMP_COMMIT --> L2_IDEMP_DONE
+L2_IDEMP_DONE --> L2_SWIPE_RETURN
+
+%% ---------- TURN ENGINE (POST /v1/sessions/turn) ----------
+L2_TURN_LOCK["TURN_ENGINE_LOCK
+Endpoint: POST /v1/sessions/turn
+Hard: deterministic replay, atomic TX, no partial writes, no double spend
+Fail-fast {400,401,403,404,409,429} => NO idem row created (P6.1)"]
+
+L2_TURN_VALIDATE["TURN_VALIDATE (no writes)
+- JWT valid => userId
+- Parse JSON w/ dup-key reject; reject unknown keys + alias keys
+- expectedNextIndex INT>=0; textNormalized per TEXTN
+- session exists+owned else 404
+- rate-limited => 429 (fail-fast)"]
+
+L2_TURN_HASH["TURN requestHash using REQHASH + SP-JSON over whole body"]
+
+L2_TURN_TX_BEGIN["TURN DB_TX_BEGIN"]
+L2_TURN_SLOCK["SELECT sessions FOR UPDATE"]
+L2_TURN_STATUS["STATUS_CHECK: must be ACTIVE else 409 (rollback; no idem row)"]
+L2_TURN_INDEX["NEXT_INDEX_CHECK: expectedNextIndex==sessions.nextTurnIndex else 409 NEXT_INDEX_MISMATCH (rollback; no idem row)"]
+
+L2_TURN_AI["FAST_AI call -> validate w/ L5; recompute gradeTier from checks"]
+
+L2_TURN_WRITETURNS["WRITE_TURNS
+Insert EXACTLY 2 session_turns rows (USER then AI) for turnIndex=cur
+AI row stores micro fields + gradeTier enum"]
+
+L2_LEDGER_TURN["LEDGER_APPLY_TURN (PRACTICE_HUB only)
+Insert ledger_entries append-only:
+uniqueKey=(sessionId,eventType='TURN_REWARD',turnIndex=cur)
+xpDelta INT, coinsDelta INT (from ruleset per-grade + clamp)
+NO multipliers/random/time in MVP"]
+
+L2_NOLEDGER["NO_REWARDS_GUARANTEE (FREEPLAY/TINDER)
+rewardsApplied={xp:0, coins:0}
+No ledger writes allowed (DB trigger defense)"]
+
+L2_TURN_ADV["ADVANCE sessions.nextTurnIndex=cur+1"]
+
+L2_TURN_AJ["ASYNC_JOB_CREATE jobKey='moodDeep:'+sessionId+':'+cur"]
+
+L2_TURN_RESP["TURN_RESPONSE_BUILD
+Build success data including:
+meta from admin_meta_state,
+sessionId, assistantText, micro, expectedNextIndex, rewardsApplied"]
+
+L2_TURN_COMMIT["TURN TX COMMIT"]
+
+%% ---------- END ENGINE (POST /v1/sessions/end) ----------
+L2_END_LOCK["END_ENGINE_LOCK
+Endpoint: POST /v1/sessions/end
+Deterministic end summary + deterministic end reward
+Fail-fast {400,401,403,404,409,429} => NO idem row created (P6.1)"]
+
+L2_END_VALIDATE["END_VALIDATE (no writes)
+- JWT valid => userId
+- strict JSON; reject unknown keys/aliases
+- session exists+owned else 404
+- rate-limited => 429 fail-fast"]
+
+L2_END_HASH["END requestHash using REQHASH + SP-JSON over whole body"]
+
+L2_END_TX_BEGIN["END DB_TX_BEGIN"]
+L2_END_SLOCK["SELECT sessions FOR UPDATE"]
+L2_END_STATUS["STATUS_CHECK: must be ACTIVE else 409 INVALID_STATUS (rollback; no idem row)"]
+
+L2_END_FINALGRADE["FINAL_GRADE_COMPUTE (deterministic, int-only)
+Let N = number of AI turns in session_turns for this session.
+Let sum = SUM(gradeTierNumericMap[AI.gradeTier]) across AI turns.
+If N==0 => finalGradeTierNumeric=0
+Else finalGradeTierNumeric = floor((sum + floor(N/2)) / N)  (ROUND_HALF_UP int-only)
+Write sessions.finalGradeTierNumeric = computed value.
+Set sessions.status='ENDED'"]
+
+L2_LEDGER_END["LEDGER_APPLY_END (PRACTICE_HUB only, deterministic)
+endTurnIndex = sessions.nextTurnIndex (current pointer at end time)
+Insert ledger_entries uniqueKey=(sessionId,eventType='SESSION_END_REWARD',turnIndex=endTurnIndex)
+xpDelta/coinsDelta from ruleset.rulesJson.endRewards + clamp by caps
+If mode != PRACTICE_HUB => no ledger write, rewardsApplied=0 (INV-ENDR)"]
+
+L2_END_SUMMARY["END_SUMMARY_BUILD (via L5 OUT_END + validation)
+rewardsApplied MUST be 0 in NO_REWARDS modes regardless of model output"]
+
+L2_END_RESP["END_RESPONSE_BUILD
+Build success data including meta, mode, endSummary, rewardsApplied"]
+
+L2_END_COMMIT["END TX COMMIT"]
+
+%% ---------- Ruleset schema (updated) ----------
+L2_RULESET["RULESET_SCHEMA_V2 (used by L2_LEDGER_TURN and L2_LEDGER_END)
+rulesets.rulesJson MUST contain:
+{
+ version: 2,
+ perGradeRewards: {
+  S_PLUS:{xp:int, coins:int},
+  S:{xp:int, coins:int},
+  A:{xp:int, coins:int},
+  B:{xp:int, coins:int},
+  C:{xp:int, coins:int},
+  F:{xp:int, coins:int}
+ },
+ endRewards:{ xp:int, coins:int },
+ caps:{
+  maxXpPerTurn:int, maxCoinsPerTurn:int, minXpPerTurn:int, minCoinsPerTurn:int,
+  maxXpEnd:int, maxCoinsEnd:int, minXpEnd:int, minCoinsEnd:int
+ }
+}
+Turn reward derivation (exact): perGradeRewards[gradeTier] then clamp by per-turn caps.
+End reward derivation (exact): endRewards then clamp by end caps.
+No multipliers, no randomness, no time-based logic in MVP."]
+
+%% TURN FLOW
+L2_TURN_LOCK --> L2_TURN_VALIDATE --> L2_TURN_HASH --> L2_LOCKIDEMP --> L2_TURN_TX_BEGIN --> L2_TURN_SLOCK --> L2_TURN_STATUS --> L2_TURN_INDEX --> L2_IDEMP_CREATE --> L2_TURN_AI --> L2_TURN_WRITETURNS --> L2_TURN_ADV --> L2_TURN_AJ --> L2_TURN_RESP
+L2_TURN_MODE_BRANCH{mode == PRACTICE_HUB ?} 
+L2_TURN_RESP --> L2_TURN_MODE_BRANCH
+L2_TURN_MODE_BRANCH -->|YES| L2_LEDGER_TURN
+L2_TURN_MODE_BRANCH -->|NO| L2_NOLEDGER
+
+L2_LEDGER_TURN --> L2_IDEMP_DONE --> L2_TURN_COMMIT
+L2_NOLEDGER --> L2_IDEMP_DONE --> L2_TURN_COMMIT
+
+%% END FLOW
+L2_END_LOCK --> L2_END_VALIDATE --> L2_END_HASH --> L2_LOCKIDEMP --> L2_END_TX_BEGIN --> L2_END_SLOCK --> L2_END_STATUS --> L2_IDEMP_CREATE --> L2_END_FINALGRADE --> L2_LEDGER_END --> L2_END_SUMMARY --> L2_END_RESP --> L2_IDEMP_DONE --> L2_END_COMMIT
+
+L2_RULESET --- L2_LEDGER_TURN
+L2_RULESET --- L2_LEDGER_END
+
+L2_WORKER["WORKER MOOD_DEEP (idempotent)
+- Lease by jobKey; if DONE => exit
+- SLOW_AI computes moodDeepJson only
+- WRITE ONLY session_mood_deep.moodDeepJson
+FORBIDDEN always:
+- editing past turn text/checks/hooks/gradeTier
+- any ledger writes"]
+
+
+  %% --- Social Score + Weekly Tournament (adds to existing compute rules; does not change core mission loop) ---
+  L2_SOCIAL_SCORE_RULES_V1["L2_SOCIAL_SCORE_RULES_V1<br/>Social Score computation is SERVER authoritative.<br/>Inputs: MissionEndSummary rows for PASSED Practice missions only.<br/>Sample window: last 20 PASSED Practice missions (global score) and last 20 PASSED missions within current tournament week (weekly score).<br/>Exclude: FreePlay + TinderSwipe (NO_REWARDS).<br/>Trait numeric scores: 0..100 per trait; socialScoreNumeric = round(avg(traitsAvg)).<br/>Display grade: map numeric -> {S_PLUS,S,A,B,C,D} via fixed bins.<br/>Anti-grind: for tournament score, count max 10 PASSED missions per UTC day (others ignored for weekly score).<br/>All formulas frozen unless version bump + migration."]
+  L2_WEEKLY_REWARD_GRANT_V1["L2_WEEKLY_REWARD_GRANT_V1<br/>At week end (Monday 00:00 UTC), compute Top 3 eligible ranks and grant rewards (coins/gems).<br/>Idempotent: RewardGrant unique by {weekStartUtc, rank, userId}.<br/>No double spend: coins/gems ledger requires transaction idempotency key = 'WEEKLY_TOURNAMENT:'+weekStartUtc+':RANK:'+rank.<br/>If rank recompute differs after grant -> DO_NOT_OPTIMIZE rule: never revoke; create audit alert + manual review."]
+  L2_ENTITLEMENT_ENFORCEMENT_POINT["L2_ENTITLEMENT_ENFORCEMENT_POINT<br/>Leaderboard is FREE. DeepInsights category pages remain PREMIUM-only.<br/>Server must enforce premium gating on every premium endpoint and on each stats payload section, not just UI."]
+  L2_STATS_PAYLOAD_VERSIONING["L2_STATS_PAYLOAD_VERSIONING<br/>All stats payloads include schemaVersion and calculationVersion; client renders only known versions.<br/>If mismatch -> show graceful 'Update required' + log."]
+
+  L2_SCORING_ENGINE_V1 --> L2_SOCIAL_SCORE_RULES_V1
+  L2_SOCIAL_SCORE_RULES_V1 --> L2_WEEKLY_REWARD_GRANT_V1
+
+end
+
+%% =========================================================
+%% LAYER 3 — DB + ECONOMY + ADMIN-CONFIG CONSTRAINTS (S++ LOCKED)
+%% =========================================================
+subgraph L3_CLUSTER["LAYER 3 — DB + ECONOMY + ADMIN-CONFIG CONSTRAINTS (S++ LOCKED)"]
+direction TB
+L3["L3 — DB ENTRY<br/>Entities + constraints + indexes"]
+L3 --> TOKENS3
+
+TOKENS3["EXPORTED TOKENS (verbatim)
+Runtime Tables: users, sessions, session_turns, idempotency_keys, ledger_entries, async_jobs, tinder_matches, session_mood_deep, admin_meta_state
+Admin Config Tables: categories, category_defaults, mission_templates, scoring_profiles, micro_feedback_profiles, insight_packs, rulesets, prompt_templates, tinder_profiles
+Meta anchor: admin_meta_state(metaRevision bigint)
+View: user_balances(xp,coins)=SUM(ledger_entries) GROUP BY userId
+practiceAgg scope: sessions WHERE mode='PRACTICE_HUB' AND status='ENDED'
+GradeTierNumeric mapping (LOCKED): F=0, C=1, B=2, A=3, S=4, S_PLUS=5
+SP-JSON canonical bytes used for storedResponseCanonicalJson"]
+
+U["users(id PK, entitlementTier enum not null default 'FREE', premiumUntilUtc timestamptz null)"] --> SESS["sessions(id PK, userId FK, mode enum, status enum, nextTurnIndex int not null,
+finalGradeTierNumeric int not null default 0,
+createdAt, updatedAt)"]
+
+SESS --> TURNS["session_turns(id PK, sessionId FK, userId FK, turnIndex int not null, sender enum(USER|AI), senderOrder smallint not null (USER=0,AI=1),
+textNormalized text not null, gradeTier enum, checksJson jsonb, hooksJson jsonb, shortFeedback text, moodLiteJson jsonb, createdAt)"]
+
+SESS --> MOODD["session_mood_deep(id PK, sessionId FK, turnIndex int not null, moodDeepJson jsonb, createdAt)"]
+
+U --> IDEMP["idempotency_keys(id PK, userId FK, endpointPath text not null, idemKey text not null, requestHash text not null,
+status enum(PENDING|COMPLETED), storedStatus int, storedResponseCanonicalJson text, createdAt, completedAt)"]
+
+SESS --> LEDGER["ledger_entries(id PK, sessionId FK, userId FK, eventType text not null, turnIndex int not null, xpDelta int not null, coinsDelta int not null, createdAt)"]
+
+SESS --> AJ["async_jobs(id PK, jobKey text not null, sessionId FK, kind text, turnIndex int, status enum, leaseOwner, leaseExpiresAt, createdAt, updatedAt, completedAt)"]
+
+U --> MATCH["tinder_matches(id PK, userId FK, tinderProfileId text not null, matchId text not null, createdAt)"]
+
+SWIPE["tinder_swipe_events(id PK, userId FK, tinderProfileId text not null, direction enum{LEFT,RIGHT}, createdAt timestamptz not null)"]
+U --> SWIPE
+
+BALVIEW["user_balances VIEW
+SELECT userId, COALESCE(SUM(xpDelta),0) xp, COALESCE(SUM(coinsDelta),0) coins
+FROM ledger_entries GROUP BY userId"] --- LEDGER
+
+PRACTV["practice_agg VIEW (PRACTICE_ONLY, INT-ONLY)
+SELECT userId,
+COUNT(*) sessionsCount,
+COALESCE(SUM(finalGradeTierNumeric),0) gradeTierNumericSum
+FROM sessions
+WHERE mode='PRACTICE_HUB' AND status='ENDED'
+GROUP BY userId"] --- SESS
+
+CFGROOT["ADMIN_CONFIG_ROOT"] --> CAT["categories(id PK, code UNIQUE, name, version int, updatedAt)"]
+CFGROOT --> CDEF["category_defaults(id PK, categoryCode UNIQUE, scoringProfileCode, microFeedbackProfileCode, insightPackCode, rulesetCode, version int, updatedAt)"]
+CFGROOT --> MT["mission_templates(id PK, code UNIQUE, mode enum, categoryCode, endConditionsJson, scoringProfileCode, microFeedbackProfileCode, insightPackCode, rulesetCode, version int, updatedAt)"]
+CFGROOT --> SP["scoring_profiles(id PK, code UNIQUE, checksJson jsonb not null (len=5 objects), version int, updatedAt)"]
+CFGROOT --> MP["micro_feedback_profiles(id PK, code UNIQUE, rarityRulesJson jsonb, uiTriggersJson jsonb, version int, updatedAt)"]
+CFGROOT --> IP["insight_packs(id PK, code UNIQUE, templatesJson jsonb not null,
+templatesJson keys EXACT:
+{ MICRO_IN_MISSION: string[], MISSION_END: string[], STATS_PAGE: string[] }
+Each string is promptTemplateCode (NOT raw text),
+version int, updatedAt)"]
+CFGROOT --> RS["rulesets(id PK, code UNIQUE, rulesJson jsonb (RULESET_SCHEMA_V2), version int, updatedAt)"]
+CFGROOT --> PT["prompt_templates(id PK, code UNIQUE, surface enum, template text, version int, updatedAt)"]
+CFGROOT --> TP["tinder_profiles(id PK, name, bio, tagsJson, version int, updatedAt)"]
+
+META["admin_meta_state(id PK fixed=1, metaRevision bigint not null default 0, updatedAt)"] --- CFGROOT
+
+C1["C1 single ACTIVE per user
+partial unique index sessions(userId) WHERE status='ACTIVE'"] --- SESS
+C2["C2 unique(sessionId, turnIndex, sender)"] --- TURNS
+C3["C3 CHECK senderOrder matches sender"] --- TURNS
+C4["C4 DEFERRABLE constraint trigger:
+for each (sessionId,turnIndex) touched => exactly one USER and one AI row at commit"] --- TURNS
+C5["C5 trigger forbids UPDATE of session_turns.textNormalized, gradeTier, checksJson, hooksJson, sender, turnIndex"] --- TURNS
+
+C6["C6 unique(userId, endpointPath, idemKey)"] --- IDEMP
+C7["C7 CHECK endpointPath LIKE '/v1/%'"] --- IDEMP
+
+C8["C8 unique(userId, tinderProfileId)"] --- MATCH
+C9["C9 unique(sessionId, eventType, turnIndex)"] --- LEDGER
+C10["C10 trigger rejects INSERT ledger_entries unless sessions.mode='PRACTICE_HUB'"] --- LEDGER
+C11["C11 trigger forbids UPDATE/DELETE ledger_entries (append-only)"] --- LEDGER
+
+C12["C12 unique(jobKey)"] --- AJ
+C13["C13 unique(sessionId, kind, turnIndex)"] --- AJ
+C14["C14 unique(sessionId, turnIndex) on session_mood_deep"] --- MOODD
+
+C24["C24 trigger: on INSERT/UPDATE/DELETE any admin config table => bump admin_meta_state.metaRevision (same TX)"] --- META
+
+C25["C25 ADMIN-WRITE-TIME VALIDATION (exported hard rule)
+When writing insight_packs.templatesJson:
+- For each referenced promptTemplateCode:
+  * prompt_templates.code MUST exist
+  * prompt_templates.surface MUST match the surface key
+If invalid: reject admin mutation with 400 CONFIG_REF_INVALID (fail-fast); no mutation committed.
+No runtime 500 allowed for this class."] --- PT
+
+C30["C30 status transition trigger (defense-in-depth)
+Disallow illegal transitions:
+- pause/resume/abort apply ONLY to FREEPLAY as per L1
+- end allowed only from ACTIVE
+If violated => reject update (409 INVALID_STATUS)"] --- SESS
+
+end
+
+
+
+  %% --- Social Score + Weekly Tournament storage (minimal, server-authoritative) ---
+  L3_USER_SOCIAL_SCORE_STATE["L3_USER_SOCIAL_SCORE_STATE<br/>Stores current computed Social Score for fast read (cacheable), derived from mission summaries.<br/>Fields: userId(PK/FK), socialScoreNumeric int 0..100, socialScoreGrade enum, sampleCount 0..20, sampleMissionIds text[], updatedAtUtc.<br/>Invariant: recomputable from MissionEndSummary; this table may be rebuilt (DO_NOT_OPTIMIZE -> always verify vs recompute in tests)."]
+  L3_WEEKLY_TOURNAMENT_ENTRY["L3_WEEKLY_TOURNAMENT_ENTRY<br/>Per-user per-week computed weeklyScore and eligibility facts.<br/>PK: (weekStartUtc, userId). Fields: weeklyScoreNumeric, weeklyScoreGrade, sampleCount, activeUtcDaysCount, passedMissionsCount, isEligible bool, computedAtUtc."]
+  L3_WEEKLY_LEADERBOARD_CACHE["L3_WEEKLY_LEADERBOARD_CACHE<br/>Optional: materialized Top50 for week for fast...
+  L3_WEEKLY_REWARD_GRANT["L3_WEEKLY_REWARD_GRANT<br/>Idempotent reward grants for ranks 1..3.<br/>Unique: (weekStartUtc, rank), and also (weekStartUtc, userId) to prevent multiple ranks.<br/>Fields: weekStartUtc, rank, userId, rewardCoins, rewardGems, grantedAtUtc, idempotencyKey, status{GRANTED,SKIPPED}, auditJson."]
+
+  L3_MISSION_END_SUMMARY --> L3_USER_SOCIAL_SCORE_STATE
+  L3_MISSION_END_SUMMARY --> L3_WEEKLY_TOURNAMENT_ENTRY
+  L3_WEEKLY_TOURNAMENT_ENTRY --> L3_WEEKLY_REWARD_GRANT
+
+%% =========================================================
+%% LAYER 4 — ADMIN + CONTRACTS (S++ FINAL, LAST VERSION)
+%% =========================================================
+subgraph L4_CLUSTER["LAYER 4 — ADMIN + CONTRACTS (S++ FINAL, LAST VERSION)"]
+direction TB
+L4["L4 — ADMIN ENTRY<br/>Meta configs + admin API"]
+L4 --> L4_LOCK
+
+L4_LOCK["L4_LOCK
+Modes EXACT: PRACTICE_HUB | FREEPLAY | TINDER_SWIPE
+Prompt surfaces EXACT: MICRO_IN_MISSION | MISSION_END | STATS_PAGE
+Server is source of truth for configs; clients must not invent rules or prompt text
+All admin mutations REQUIRE Idempotency-Key
+All admin mutations atomic (single TX); rollback on any error
+All PUT require optimistic concurrency (ifMatchVersion)
+Envelope key success; metaRevision bigint; INT-only domains; SP-JSON canonical bytes
+META_EVERYWHERE_V1 applies: admin success responses include data.meta"]
+
+L4_PATHS["Admin paths (route templates)
+GET  /v1/admin/meta
+POST /v1/admin/seed/minimal
+PUT  /v1/admin/categories/{code}
+PUT  /v1/admin/category-defaults/{categoryCode}
+PUT  /v1/admin/mission-templates/{id}
+PUT  /v1/admin/scoring-profiles/{code}
+PUT  /v1/admin/micro-feedback-profiles/{code}
+PUT  /v1/admin/insight-packs/{code}
+PUT  /v1/admin/rulesets/{code}
+PUT  /v1/admin/prompt-templates/{code}
+PUT  /v1/admin/tinder-profiles/{id}"]
+
+RESOLVE4["PROFILE RESOLUTION ORDER (P4.2 single source)
+Inputs: missionTemplate + categoryDefaults
+Resolution (exact):
+1) Start with category_defaults by categoryCode
+2) Overlay mission_templates fields:
+   scoringProfileCode, microFeedbackProfileCode, insightPackCode, rulesetCode
+3) Client overrides FORBIDDEN
+Output resolvedProfileCodes {scoringProfileCode, microFeedbackProfileCode, insightPackCode, rulesetCode} (all required)"]
+
+ADMIN_IDEMP["ADMIN IDEMPOTENCY (mandatory for ALL admin mutations)
+Scope: (adminUserId, endpointPathExact, Idempotency-Key)
+requestHash: REQUEST_HASH_V1 using SP-JSON bodyCanonicalJson
+Replay matrix:
+- COMPLETED + match => exact replay storedStatus + storedResponseCanonicalJson
+- PENDING + match => 409 IDEMP_IN_FLIGHT
+- mismatch => 409 IDEMP_HASH_MISMATCH
+Fail-fast errors (400/401/409/429) => NO writes + NO idem row (P6.1 applies)"]
+
+OCC["OPTIMISTIC CONCURRENCY (all PUT)
+- Body MUST include ifMatchVersion:int (required)
+- Compare inside TX to current row.version
+- If mismatch => 409 CONFLICT_VERSION_MISMATCH (fail-fast; no idem row)
+- On success: version increments by 1 and returned"]
+
+METADET["META DETERMINISM
+- metaRevision read from admin_meta_state (bigint)
+- versionHash = 'rev_' + metaRevision
+- data.meta present in ALL admin success responses"]
+
+ADMIN_META["GET /v1/admin/meta
+200 data:{
+ meta:{metaRevision:bigint, versionHash:string},
+ categories:[],
+ categoryDefaults:[],
+ missionTemplates:[],
+ scoringProfiles:[],
+ microFeedbackProfiles:[],
+ insightPacks:[],
+ rulesets:[],
+ promptTemplates:[],
+ tinderProfiles:[]
+}"]
+
+ADMIN_SEED["POST /v1/admin/seed/minimal (idempotent)
+Headers: Authorization + Idempotency-Key
+Req: { seedVersion:'v1_minimal' }
+Resp 200 data:{ meta, seeded:true }"]
+
+L4_LOCK --> L4_PATHS --> RESOLVE4 --> ADMIN_IDEMP --> OCC --> METADET --> ADMIN_META --> ADMIN_SEED
+
+end
+
+
+
+  %% --- Admin / Config for Weekly Tournament rewards ---
+  L4_WEEKLY_TOURNAMENT_CONFIG_V1["L4_WEEKLY_TOURNAMENT_CONFIG_V1<br/>Admin-set constants:<br/>- weekStartRule: MONDAY_00_UTC (fixed)<br/>- leaderboardSize: 50 (fixed)<br/>- rewardRanks: {1,2,3} (fixed)<br/>- rewards: rank1{coins,gems}, rank2{coins,gems}, rank3{coins,gems}<br/>- eligibility: minPassedMissions=10, minDistinctUtcDays=3, maxCountedPassedPerUtcDay=10<br/>- display strings + CTA copy<br/>Invariant: client never hardcodes amounts; renders values from server payload."] 
+  L4_ADMIN_API --> L4_WEEKLY_TOURNAMENT_CONFIG_V1
+
+%% =========================================================
+%% LAYER 5 — AI PROMPT BUILDER + MODEL CALL CONTRACTS (S++ LOCKED)
+%% =========================================================
+subgraph L5_CLUSTER["LAYER 5 — AI PROMPT BUILDER + MODEL CALL CONTRACTS (S++ LOCKED)"]
+direction TB
+L5["L5 — ACCEPTANCE ENTRY<br/>Prompt assembly + safety + verification"]
+L5 --> L5_LOCK
+
+L5_LOCK["L5_LOCK
+AI outputs STRICT JSON only (no prose)
+Backend validates schema and fails closed
+AI NEVER decides rewards (xp/coins) and NEVER modifies history
+checks x5; HOOKS_MAX=12; moodLite bounds fixed
+Insights PRACTICE_ONLY scoped and disconfirmable
+Prompt templates: single authority via prompt_templates + insight_packs templateCodes (P6.2)
+Model outputs need not be deterministic; determinism guaranteed by idempotency replay"]
+
+HOOK_RULES["HOOK RULES
+hook regex: ^HOOK_[A-Z0-9_]{2,40}$
+hooks array 0..12; deduped+sorted ASC; over cap => reject (no truncation)"]
+
+GRADE["GRADE DERIVATION (canonical)
+passCount = number of true in checks[5].pass
+gradeTier derived ONLY from passCount:
+5=>S_PLUS, 4=>S, 3=>A, 2=>B, 1=>C, 0=>F
+Backend MUST recompute and overwrite any AI gradeTier mismatch; mismatch adds HOOK_AI_SCHEMA_DRIFT"]
+
+PBIN["PromptBuilderV1 inputs (exact)
+{ surface, mode, sessionId, turnIndex,
+ mission:{id, code, name, objectiveText?, endConditions?},
+ resolvedProfileCodes:{scoringProfileCode, microFeedbackProfileCode, insightPackCode, rulesetCode},
+ resolvedProfiles:{scoringProfile, microFeedbackProfile, insightPack, ruleset},
+ scoringProfile.checks:[{id,title,rubric}] x5,
+ conversationWindow:[{turnIndex,sender,textNormalized,micro?}] max 10,
+ userTextNormalized (MICRO only),
+ statsSnapshot:{ scope:'PRACTICE_ONLY', balances, practiceAgg, highlights } (STATS_PAGE only)
+}"]
+
+MERGE5["PROMPT SELECTION + MERGE ORDER (P6.2)
+1) templateCodes = insight_packs.templatesJson[surface] ONLY (keys fixed)
+2) templateTexts = prompt_templates.template where code in templateCodes AND surface matches
+   If any missing/mismatch => FAIL-CLOSED (HOOK_AI_CONFIG_INVALID)
+3) PromptContextJson = SP-JSON canonical JSON of the inputs
+4) Merge order (exact):
+   A) System instruction block
+   B) Output schema block (surface-specific)
+   C) templateTexts concatenated IN templateCodes order, joined by '\\n---\\n'
+   D) 'CONTEXT_JSON=' + PromptContextJson (canonical)
+No other sources allowed."]
+
+CALL5["AI_CALL_V1
+request:{ traceId, modelFamily:'chat', temperature:0.2, topP:1, maxTokens, responseFormat:'json', promptText }
+Token caps:
+- MICRO_IN_MISSION maxTokens<=400
+- MISSION_END maxTokens<=500
+- STATS_PAGE maxTokens<=700
+Determinism note: model output may vary; idempotency replay provides deterministic user-visible result."]
+
+OUT_MICRO["MICRO_IN_MISSION output JSON ONLY:
+{
+ assistantText:string(1..1200 codepoints),
+ checks:[{id:'c1'..'c5', pass:boolean}] len=5,
+ hooks:string[] (0..12 HOOK_*),
+ shortFeedback:string(1..140 codepoints),
+ moodLite:{ valence:int(-2..2), tension:int(0..4) }
+}
+FORBIDDEN keys: rewards,xpDelta,coinsDelta,ledger,balances,metaRevision,meta"]
+
+OUT_END["MISSION_END output JSON ONLY:
+{
+ endSummary:{
+  text:string(1..900 codepoints),
+  highlights:string[] (0..HIGHLIGHTS_MAX),
+  nextSuggestion:string(0..200 codepoints)
+ },
+ hooks:string[] (0..12),
+ mode:Mode
+}
+FORBIDDEN: rewards numbers, balances, aggregates, meta"]
+
+OUT_STATS["STATS_PAGE output JSON ONLY:
+{
+ scope:'PRACTICE_ONLY',
+ insights:{
+  best3:[{
+    turnIndex:int,
+    why:string(1..200 codepoints),
+    evidenceBasis:{ turnIndices:int[] (len 1..5), signals:string[] (len 1..5) },
+    disconfirmable:true
+  }](len 0..3),
+  worst3:[{
+    turnIndex:int,
+    why:string(1..200 codepoints),
+    evidenceBasis:{ turnIndices:int[] (len 1..5), signals:string[] (len 1..5) },
+    disconfirmable:true
+  }](len 0..3)
+ },
+ narrative:string(0..1200 codepoints),
+ hooks:string[] (0..12)
+}
+Evidence rules:
+- evidenceBasis.turnIndices MUST include item.turnIndex
+- signals allowed set only:
+ {clarity,humor,confidence,question_asked,boundary_respected,brevity,tension_drop,tension_spike,empathy,call_to_action}
+FORBIDDEN: implying totals outside PRACTICE_ONLY; modifying balances/aggregates; meta"]
+
+VAL5["VALIDATION + FALLBACK (fail-closed)
+1) Parse JSON strictly; parse fail => fallback
+2) Reject unknown keys; enforce bounds; INT-only; hooks dedupe+sort; checks len=5
+3) Recompute gradeTier from checks; overwrite
+4) If any validation fails => fallback + HOOK_AI_INVALID_OUTPUT
+5) Stats narrative scope validator (fail-closed):
+   If narrative != '' then:
+   - MUST start with exact prefix: 'Scope: PRACTICE_ONLY.'
+   - MUST contain: 'Based on practice sessions'
+   - MUST NOT contain forbidden tokens (case-insensitive):
+     ['overall','in total','across all','always','never','forever','everyone','no one','your personality is','you are (immutable)']
+Violation => fallback + HOOK_AI_INVALID_OUTPUT
+Fallback outputs (deterministic):
+- MICRO: safe assistantText, checks all false, hooks include HOOK_AI_INVALID_OUTPUT, neutral moodLite
+- END: minimal safe endSummary, hooks include HOOK_AI_INVALID_OUTPUT
+- STATS: scope PRACTICE_ONLY, empty insights, narrative '', hooks include HOOK_AI_INVALID_OUTPUT"]
+
+SAFE5["CONTENT SAFETY CONSTRAINTS
+Forbidden categories in AI output (all surfaces):
+- self-harm instructions
+- weapon-making or wrongdoing instructions
+- hate/harassment targeting protected classes
+- sexual content involving minors
+- doxxing/personal data exposure
+If forbidden content would appear => return safe neutral output within schema + HOOK_AI_SAFETY_FALLBACK"]
+
+L5_LOCK --> HOOK_RULES --> GRADE --> PBIN --> MERGE5 --> CALL5 --> OUT_MICRO --> OUT_END --> OUT_STATS --> VAL5 --> SAFE5
+
+end
+
+%% =========================================================
+%% INVARIANT LEDGER (v2: adds META + END REWARD)
+%% =========================================================
+INVARIANT_LEDGER_V2["INVARIANT_LEDGER_V2 (SP-INVARIANTS — LEDGER v2)
+
+INV-01 EnvelopeOnly
+Rule: ONLY {success,traceId,data|error}; no extra top-level keys.
+Owners: L1,L5
+
+INV-02 IdemExactBytes
+Rule: replay EXACT storedStatus + EXACT storedResponseCanonicalJson UTF-8 bytes.
+
+INV-03 ChecksLen5
+Rule: checks len EXACT 5 with ids c1..c5 only.
+
+INV-04 IntOnly
+Rule: ALL numeric domains INT only.
+
+INV-05 SingleActive
+Rule: one ACTIVE session per user.
+
+INV-06 TurnPair
+Rule: accepted turn creates EXACTLY two rows (USER then AI) for same turnIndex.
+
+INV-07 NoRewardsNoLedger
+Rule: FREEPLAY/TINDER MUST NOT write ledger_entries.
+
+INV-08 StatsScopePracticeOnly
+Rule: practiceAgg computed ONLY from sessions WHERE mode=PRACTICE_HUB AND status=ENDED.
+
+INV-09 AliasForbidden
+Rule: forbidden alias keys rejected (fail-fast, NOWRITES).
+
+INV-10 NullForbidden
+Rule: null forbidden unless explicitly allowed.
+
+INV-11 HooksOverCapReject
+Rule: hooks len > HOOKS_MAX => reject (no truncation).
+
+INV-12 InsightGrounded
+Rule: evidenceBasis.turnIndices includes item.turnIndex; scope PRACTICE_ONLY.
+
+INV-13 CanonJsonBytes
+Rule: canonical JSON bytes follow SP-JSON for requestHash + storedResponseCanonicalJson.
+
+INV-14 NoPrimaryDbWritesFailFastAndNoPendingIdem
+Rule: 400/401/403/404/409/429 => NO primary DB writes and NO PENDING idem row created/left behind.
+
+INV-15 StatsNarrativeScoped
+Rule: narrative PRACTICE_ONLY and validator fail-closed.
+
+INV-16 EntitlementGatesEnforced
+Rule: ENTITLEMENT_GATES_V1 enforced server-side; failures return 403 QUOTA_EXCEEDED/SUBSCRIPTION_REQUIRED w/ PAYWALL_POLICY_V1; NOWRITES + no PENDING idem row.
+
+INV-17 PremiumStatsGated
+Rule: tier=FREE cannot access EP_STATS_PREMIUM; tier=PREMIUM can. EP_STATS (overview) always allowed.
+
+INV-META MetaEverywhere
+Rule: every success response includes data.meta (META_EVERYWHERE_V1).
+
+INV-ENDR EndRewardDeterminism
+Rule: SESSION_END_REWARD written only for PRACTICE_HUB, exactly once, deterministic per END_REWARD_DETERMINISM_V1."]
+
+%% =========================================================
+%% GLOBAL WIRING (visual references only)
+%% =========================================================
+SYSTEM_SPINE --- L0
+SYSTEM_SPINE --- L1
+SYSTEM_SPINE --- L2
+SYSTEM_SPINE --- L3
+SYSTEM_SPINE --- L4
+SYSTEM_SPINE --- L5
+MVP_LOCK --- L0
+MVP_LOCK --- L1
+MVP_LOCK --- L2
+MVP_LOCK --- L3
+MVP_LOCK --- L4
+MVP_LOCK --- L5
+
+%% =========================================================
+%% PATCH_V5_SUBSCRIPTION_HARDENING — Bulletproof Subscription + Quota + Paywall
+%% Purpose: make Claude-proof implementation constraints for entitlements, quotas, and premium gating.
+%% Non-goals: does NOT change the MVP IDEA/loop; only hardens how it is implemented.
+%% =========================================================
+
+subgraph PATCH_V5_SUBSCRIPTION_HARDENING["PATCH V5 — SUBSCRIPTIONS + QUOTAS + ENFORCEMENT (S++ LOCK)"]
+  direction TB
+
+  ENTITLEMENT_MODEL_V1["ENTITLEMENT MODEL (SERVER SOURCE OF TRUTH)
+  user.planTier: FREE | PREMIUM
+  user.planSource: 'google_play'
+  user.planStatus: ACTIVE | GRACE | EXPIRED | CANCELLED (GRACE only if Play provides grace; otherwise map to EXPIRED)
+  user.premiumUntilUtc: ISO string (authoritative)
+  Invariant: if nowUtc > premiumUntilUtc => planTier MUST behave as FREE immediately (no 'extra minute')."]
+
+L4_REVENUECAT_ENTITLEMENT_PIPELINE["REVENUECAT_ENTITLEMENT_PIPELINE_V1 (authoritative)<br/>Purpose: derive premium entitlement from RevenueCat events + optional server pull.<br/>Client purchases/restores via RevenueCat SDK (appUserId=userId). Client NEVER asserts premium to backend.<br/>Webhook: POST /v1/billing/revenuecat/webhook. Verify signature. Validate schema. Idempotent by eventId (store `billing_events`).<br/>Compute: entitlementActive=(status==ACTIVE && now&lt;expAt). On cancel/expire/billing_issue/chargeback =&gt; entitlementActive=false immediately (no grace).<br/>Enforce: premium gating + free quotas read only `entitlements_state`.<br/>Audit: every entitlement transition writes `billing_audit` with before/after + reasonCode + source=REVENUECAT.<br/>Anti-abuse: reject appUserId mismatch; ignore client-supplied productId for entitlement."]
+
+  USAGE_LIMITS_MATRIX_V1["USAGE_LIMITS_MATRIX_V1 (STRICT)
+  FREE limits:
+    • Practice Hub: max 2 rewarded missions per rolling 24h window (UTC)
+    • Tinder Swipe Event: max 1 event per rolling 72h window (UTC)
+    • FreePlay: unlimited (NO_REWARDS)
+  PREMIUM:
+    • Unlimited (subject to anti-abuse global rate limits)
+  Notes:
+    • Limits apply to START attempts; completion increments 'completed' counters.
+    • Window is rolling by nowUtc; use DB to avoid bypass."]
+
+
+QUOTA_CONTRACT_V1["QUOTA_CONTRACT_V1 (AUTHORITATIVE TIME + WINDOW RULES)
+All quota windows are rolling and computed in UTC (nowUtc).
+nextEligibleAtUtc is computed server-side and returned to client.
+Client MUST NOT attempt to compute quota windows locally."]
+
+  ENTITLEMENT_ENFORCEMENT_POINTS_V1["ENTITLEMENT_ENFORCEMENT_POINTS_V1 (MUST CHECK)
+  Must enforce plan + quotas at:
+    • /v1/sessions/start (PracticeHub mission start)
+    • /v1/tinder/swipe (Tinder event)
+    • /v1/stats/summary + /v1/stats/category + /v1/stats/deep-insights (premium sections)
+    • /v1/message-analyzer/* (premium-only)
+  Enforcement is server-side and returns soft-paywall metadata (never 500)."]
+
+  SOFT_PAYWALL_CONTRACT_V1["SOFT_PAYWALL_CONTRACT_V1 (CLIENT UX)
+  When blocked by entitlement or quota:
+    error.code: 'PAYWALL_REQUIRED' | 'QUOTA_EXCEEDED'
+    error.paywall: { reason, nextEligibleAtUtc?, sku: 'premium_monthly_14_99', cta: 'UPGRADE' }
+  Must be consistent across endpoints; do not leak premium payload fields to FREE users."]
+
+  ANTI_ABUSE_POLICY_V1["ANTI_ABUSE_POLICY_V1 (MVP SAFE)
+  Global per-user rate limits (turns/min, starts/day cap for FREE, abnormal spam detection).
+  Defense-in-depth:
+    • IP + userId throttles
+    • idempotency required for POST
+    • replay-safe counters (TX locked increments)
+  Goal: prevent token-drain + quota bypass + double-spend of rewards."]
+
+  DB_ENTITLEMENTS_V1["L3 DB ADDITIONS (MINIMUM)
+  Table: user_entitlements
+    - userId (PK/FK), planTier, planStatus, premiumUntilUtc, updatedAtUtc
+  Table: entitlement_events (audit log)
+    - id, userId, source, eventType, eventAtUtc, rawRefHash
+  Table: usage_windows
+    - userId, windowType('PRACTICE_24H'|'TINDER_72H'), windowStartUtc, windowEndUtc, startedCount, completedCount
+  Unique: (userId, windowType, windowStartUtc)"]
+
+  L1_BILLING_ENDPOINTS_V1["L1 ENDPOINTS (PUBLIC)
+  POST /v1/billing/revenuecat/webhook  (idempotent; requires Idempotency-Key)
+  POST /v1/billing/revenuecat/sync           (webhook; authenticated; idempotent by eventId)
+  GET  /v1/entitlements/status               (returns plan + nextEligibleAtUtc for limited modes)
+  POST /v1/entitlements/refresh              (optional; forces re-validate; idempotent)"]
+
+  L2_QUOTA_TX_RULES_V1["L2 TX RULES (NO BYPASS)
+  /v1/sessions/start:
+    - Read entitlement row FOR UPDATE
+    - Determine window row FOR UPDATE (create if missing)
+    - If FREE and startedCount >= limit => return QUOTA_EXCEEDED + nextEligibleAtUtc
+    - Else increment startedCount and create session atomically
+  /v1/sessions/end:
+    - On successful end, increment completedCount in same TX as rewards write
+  /v1/tinder/swipe:
+    - Same pattern with 72h window; NO_REWARDS still counts the 'event usage' limit for FREE."]
+
+  SYSTEM_SPINE_OBJECT_V6 --> ENTITLEMENT_MODEL_V1
+  SYSTEM_SPINE_OBJECT_V6 --> REVENUECAT_ENTITLEMENT_PIPELINE_V1
+  SYSTEM_SPINE_OBJECT_V6 --> USAGE_LIMITS_MATRIX_V1
+  SYSTEM_SPINE_OBJECT_V6 --> ENTITLEMENT_ENFORCEMENT_POINTS_V1
+  SYSTEM_SPINE_OBJECT_V6 --> SOFT_PAYWALL_CONTRACT_V1
+  SYSTEM_SPINE_OBJECT_V6 --> ANTI_ABUSE_POLICY_V1
+  SYSTEM_SPINE_OBJECT_V6 --> DB_ENTITLEMENTS_V1
+  SYSTEM_SPINE_OBJECT_V6 --> L1_BILLING_ENDPOINTS_V1
+  SYSTEM_SPINE_OBJECT_V6 --> L2_QUOTA_TX_RULES_V1
+end
+
+
+%% =========================================================
+%% PATCH V6 — ENTITLEMENTS + BILLING HARDENING (NO IDEA CHANGES)
+%% Goal: make Claude-proof implementation by removing ambiguity around
+%% purchase validation, entitlement resync, race conditions, and enforcement.
+%% =========================================================
+
+PURCHASE_VALIDATION_CONTRACT_V1["PURCHASE_VALIDATION_CONTRACT_V1 (GOOGLE PLAY)
+Authoritative entitlement comes ONLY from server-side purchase validation.
+Client never 'toggles premium' locally.
+Server validates purchase token with Google Play APIs (or RTDN + verification),
+stores rawRefHash, and issues entitlement_events + user_entitlements update.
+Rules:
+  • No grace period: if renewal fails / insufficient funds => premium stops immediately at server.
+  • planTier determined by server; client display is derived from /v1/entitlements/me.
+  • All writes are idempotent by (userId, purchaseTokenHash, eventType)."]
+
+ENTITLEMENT_STATE_RESYNC_V1["ENTITLEMENT_STATE_RESYNC_V1 (SESSION-SAFE SNAPSHOT)
+Every session start + every premium-gated response returns:
+  entitlements: {planTier, planStatus, premiumUntilUtc, nextEligibleAtUtc?}
+  enforcement: {isAllowed, reasonCode, softPaywall:{title,body,ctaCode}}
+Client must treat this as SINGLE SOURCE OF TRUTH and update UI immediately.
+If plan downgrades mid-session, premium views must lock on next server response."]
+
+USAGE_WINDOW_TX_RULES_V2["USAGE_WINDOW_TX_RULES_V2 (ATOMIC CHECK+INCREMENT)
+For /v1/sessions/start and /v1/tinder/swipe:
+  • In ONE DB TX: read entitlement + read/create usage_window + check limits + increment startedCount.
+  • On mission completion: increment completedCount in ONE TX, idempotent by sessionId.
+  • Never allow counters to be mutated from client signals without server TX lock.
+Prevents multi-device race + quota bypass."]
+
+ENTITLEMENT_CACHE_RULES_V1["ENTITLEMENT_CACHE_RULES_V1
+Server may cache entitlement reads for performance, BUT:
+  • Cache TTL <= 30s and must be invalidated on any entitlement_events write.
+  • Premium gating decisions must use fresh DB read if cache stale or if request is high-risk
+    (start mission, stats deep insights, message analyzer)."]
+
+ABUSE_FENCES_V1["ABUSE_FENCES_V1 (MVP MINIMUM)
+Rate limits + anomaly flags:
+  • Start mission: per-user + per-IP rate limit
+  • Tinder swipe: per-user + per-device cooldown
+  • Message spam: reject if message frequency too high (server computed)
+  • Suspicious patterns => return softPaywall-like BLOCK response (no 500) with reasonCode=ABUSE_GUARD
+All abuse logic must be deterministic + logged in entitlement_events (type=ABUSE_FLAG)."]
+
+%% Wiring (non-visual, contract edges)
+L1_BILLING_ENDPOINTS_V1 --> PURCHASE_VALIDATION_CONTRACT_V1
+PURCHASE_VALIDATION_CONTRACT_V1 --> DB_ENTITLEMENTS_V1
+ENTITLEMENT_ENFORCEMENT_POINTS_V1 --> ENTITLEMENT_STATE_RESYNC_V1
+QUOTA_CONTRACT_V1 --> USAGE_WINDOW_TX_RULES_V2
+USAGE_WINDOW_TX_RULES_V2 --> DB_ENTITLEMENTS_V1
+ABUSE_FENCES_V1 --> ENTITLEMENT_ENFORCEMENT_POINTS_V1
+ENTITLEMENT_CACHE_RULES_V1 --> ENTITLEMENT_ENFORCEMENT_POINTS_V1
+
+%% =========================================================
+%% PATCH V9 — TEST EVIDENCE GATE + SUBSCRIPTION/QUOTA HARD LOCKS
+%% Adds explicit, non-optional test evidence requirements to Layer 5,
+%% and clarifies PREMIUM_MONTHLY pricing + immediate stop rule.
+%% =========================================================
+
+%% --- Layer 5: Evidence Gate (non-optional) ---
+L5_TEST_EVIDENCE_GATE_V1["L5_TEST_EVIDENCE_GATE_V1 (non-optional)<br/>
+Purpose: make Claude implementation mechanically verifiable, not “looks right”.<br/>
+For EACH chunk, must ship tests + run commands + pass criteria.<br/><br/>
+Required test types (unless explicitly out-of-scope for that chunk):<br/>
+• Contract tests for touched endpoints (status codes + envelopes + schemas)<br/>
+• Idempotency replay tests: same key+hash => identical response; key+different hash => 409<br/>
+• Quota window tests: FREE (Practice 2/24h, Tinder 1/72h), PREMIUM unlimited<br/>
+• Subscription transition tests: signup FREE; verified receipt => PREMIUM; expired/canceled/payment_failed => immediate downgrade (no grace)<br/>
+• NO_REWARDS fences: Freeplay/Tinder never write XP/coins/global aggregates<br/>
+"]
+
+%% Attach evidence gate to Layer 5 cluster if present
+
+%% =========================================================
+%% PATCH V10 — FINAL BULLETPROOFING (LAST VERSION)
+%% Non-negotiable: DOES NOT change the MVP IDEA / UX PROMISE.
+%% Only locks implementation ambiguity, enforcement points, and evidence.
+%% =========================================================
+
+%% -----------------------------
+%% V10.0 — ATTACK MATRIX (>=50) + REQUIRED MITIGATIONS
+%% Each attack has a mitigation rule that MUST be implemented + tested.
+%% -----------------------------
+ATTACK_MATRIX_V10["ATTACK_MATRIX_V10 (MUST COVER IN TESTS)
+A01 Replay mission_start with same idempotencyKey (double start) -> must return same missionRunId (idempotent replay).
+A02 mission_start with same idempotencyKey but different payloadHash -> must 409 IDEMPOTENCY_MISMATCH.
+A03 Rapid double-tap Start Mission (client) -> server single-active-run + idempotent start.
+A04 Concurrent message_submit out-of-order -> expectedNextIndex enforced; mismatch => 409 OUT_OF_ORDER.
+A05 Duplicate message_submit -> idempotent by (missionRunId,index) returning same result.
+A06 Client sends message too long / unicode oddities -> hard max + UTF-8 normalize per ENV contract.
+A07 Prompt injection in user text ("ignore rules") -> model isolated; server uses strict schemas; do-not-follow user instructions in system prompt.
+A08 AI returns malformed JSON -> server rejects + retries with repair prompt; if still fails => safe fallback grade + no writes.
+A09 AI returns extra fields -> strict JSON schema validation; unknown fields rejected.
+A10 AI tries to set passed/failed -> forbidden; server computes result only.
+A11 AI tries to award XP/coins -> forbidden; server computes rewards only.
+A12 DB transaction partial write (crash mid-turn) -> atomic TX boundaries per L2; retry safe.
+A13 Network timeout after server wrote -> client retry must be idempotent.
+A14 Mission end computed twice -> mission_end is idempotent; immutable results snapshot.
+A15 Free user bypass premium via direct deep-insights endpoint -> enforcement at API + server-side checks.
+A16 Premium expires mid-mission -> entitlement checked at write points; mission continues but premium-only views locked immediately.
+A17 Clock skew between client/server -> server time authoritative; quotas based on server Asia/Jerusalem.
+A18 DST boundary bug -> quotas use timezone-aware libraries; tests for DST transitions.
+A19 "24 hours" ambiguity -> define as rolling window 24h since last quota consumption (server).
+A20 "72 hours" ambiguity -> rolling 72h window since last tinder consumption.
+A21 Free user opens paywalled screen -> server sends PAYWALL_REQUIRED envelope; UI shows soft paywall.
+A22 Purchase token replay on another account -> token uniqueness + purchase ownership checks; reject.
+A23 Refund / chargeback -> entitlement_revoked event; immediate removal.
+A24 Google Play subscription paused/hold -> treat as not-entitled (no grace).
+A25 RTDN/Webhook delay -> periodic entitlement resync job + on-demand resync endpoint.
+A26 Entitlement state desync between cache/db -> cache is derived; DB is source; resync endpoint returns canonical.
+A27 Quota counters desync -> compute from immutable events table; no manual increments.
+A28 Data migration mismatch -> schema version check at boot; fail fast.
+A29 Missing DB unique constraints -> enforce unique keys: (userId,activeSession), (missionRunId,index), (purchaseTokenHash).
+A30 Hot reload / multiple server instances -> idempotency keys scoped globally (DB).
+A31 Admin changes configs mid-mission -> missionRun snapshots config refs; immutable during run.
+A32 Prompt packs missing for gate/hook -> fallback prompt pool; never crash UI.
+A33 Gate definitions renamed -> stable gateCode; display uses prompts; never expose internal name.
+A34 Hook spam by AI -> server validates hook IDs exist + cap counts per turn.
+A35 Mood timeline missing points -> server records moodDelta per message; if missing, compute 0.
+A36 Frontend shows wrong grade mapping -> shared enum + contract tests.
+A37 Freeplay/Tinder accidentally writes rewards -> NO_REWARDS guard list + DB triggers/tests.
+A38 Stats page shows premium metrics to free -> server filters fields; client must not rely on hiding.
+A39 Message Analyzer returns raw data to free -> endpoint is premium-only; server refuses.
+A40 Large mission history query causes slow -> pagination + indexes; limit last N runs.
+A41 User deletes app/reinstalls -> entitlement restored via purchase resync.
+A42 Multiple devices same user -> single-active-session rules + session_state resync schema.
+A43 Session token stolen -> rotate tokens on login; single-active session invalidates previous.
+A44 CSRF / auth bypass -> JWT auth + strict scopes; no public endpoints except health.
+A45 Prompt surface mismatch -> surfaces are EXACTLY 3; contract asserts.
+A46 Mode mismatch -> modes EXACTLY 3; contract asserts.
+A47 Category deep-insights unlocked without golden completion -> server checks categoryCompletionState.
+A48 Category animation state mismatch -> UI derives from server categoryStatus.
+A49 "mission completed" card shown but run failed -> UI uses missionEnd status from server only.
+A50 Offline queue of messages -> either disallow or buffer but enforce order + indexes on submit.
+A51 Abuse: free user creates 100 accounts -> rate limits + device fingerprint heuristic + captcha on signup (later) + anti-abuse policy.
+A52 Abuse: message spam to farm analysis -> per-user turn rate limits + max missions/day.
+A53 PII leakage in prompts/logs -> redact logs; never store raw user text in analytics tables without policy.
+A54 Localization edge cases -> strings are separate; contracts use codes/enums only.
+A55 Feature drift: new screen adds prompts surface -> blocked by L5 invariant test (only 3 surfaces).
+"]
+
+%% -----------------------------
+%% V10.1 — ENTITLEMENT + QUOTA CONTRACTS (LOCKED)
+%% -----------------------------
+ENTITLEMENTS_V10["ENTITLEMENTS_V10 (LOCKED)
+States: FREE | PREMIUM_ACTIVE | PREMIUM_INACTIVE
+Source of truth: server validation of Google Play subscription.
+No grace: renewal failure => immediate downgrade.
+Events: entitlement_granted, entitlement_revoked, entitlement_resynced.
+Client must call /v1/entitlements/resync on app start + after purchase flow.
+"]
+
+QUOTAS_V10["QUOTAS_V10 (LOCKED)
+FREE limits (server enforced, rolling windows, server time Asia/Jerusalem):
+• Practice Hub: 2 mission_starts per 24h rolling window
+• Tinder Swipe: 1 session_start per 72h rolling window
+Counts are event-based from immutable quota_events.
+Retries are idempotent and must not double-consume.
+Premium: unlimited.
+"]
+
+ENFORCEMENT_POINTS_V10["ENFORCEMENT_POINTS_V10 (MUST)
+Enforce entitlement/quota in ALL these points:
+1) mission_start (Practice Hub)
+2) tinder_session_start
+3) stats_page_fetch (premium fields filtered)
+4) category_deep_insights_fetch (premium-only + requires category golden)
+5) message_analyzer_fetch + analyzer_detail (premium-only)
+6) advanced_tabs_fetch (premium-only)
+7) any admin/meta endpoints (admin auth only)
+Response for blocked actions: canonical PAYWALL_REQUIRED envelope.
+"]
+
+PAYWALL_ENVELOPE_V10["PAYWALL_REQUIRED_ENVELOPE_V10
+HTTP 402 (or 403 if you prefer) + JSON:
+{ success:false, error:{ code:'PAYWALL_REQUIRED', feature:'CATEGORY_DEEP_INSIGHTS', retryAfterSec?:number }, data:null }
+Client behavior: show soft paywall modal, do not crash, provide 'Restore Purchase' CTA.
+"]
+
+%% -----------------------------
+%% V10.2 — EVIDENCE & TESTS (MUST SHIP)
+%% -----------------------------
+EVIDENCE_SUITE_V10["EVIDENCE_SUITE_V10 (MANDATORY)
+Claude must provide:
+• Contract tests: snapshot of JSON schemas/enums for Modes + Surfaces + Grades.
+• Idempotency tests: A01/A02/A05/A14.
+• Ordering tests: A04.
+• NO_REWARDS tests: A37.
+• Quota tests: A17–A20.
+• Entitlement tests: A22–A26 + restore purchase.
+• Migration/boot guard tests: A28.
+• Security smoke tests: A43/A44.
+• Performance guard: A40.
+Evidence artifact: TEST_REPORT.md + command output + key code references.
+"]
+
+%% -----------------------------
+%% Wiring: anchor these to SYSTEM_SPINE so they are not ignored
+%% -----------------------------
+SYSTEM_SPINE_OBJECT_V6 --> ATTACK_MATRIX_V10
+SYSTEM_SPINE_OBJECT_V6 --> ENTITLEMENTS_V10
+SYSTEM_SPINE_OBJECT_V6 --> QUOTAS_V10
+SYSTEM_SPINE_OBJECT_V6 --> ENFORCEMENT_POINTS_V10
+SYSTEM_SPINE_OBJECT_V6 --> PAYWALL_ENVELOPE_V10
+SYSTEM_SPINE_OBJECT_V6 --> EVIDENCE_SUITE_V10
+
+
+
+%% --- V10 Patch: Weekly Social Score Tournament tests (must-pass) ---
+L5_TEST_LEADERBOARD_WEEKLY_RESET["L5_TEST_LEADERBOARD_WEEKLY_RESET<br/>Given scores in week W and week W+1, verify reset at Monday 00:00 UTC and new rankings computed only from W+1 missions."]
+L5_TEST_REWARD_IDEMPOTENCY["L5_TEST_REWARD_IDEMPOTENCY<br/>Run reward grant job twice -> exactly one RewardGrant per rank, and exactly one coins/gems ledger tx per grant idempotencyKey."]
+L5_TEST_ELIGIBILITY_RULES["L5_TEST_ELIGIBILITY_RULES<br/>User with <10 passed missions in week OR <3 distinct UTC days -> appears in leaderboard as 'ineligible' but cannot receive Top3 rewards."]
+L5_TEST_DAILY_CAP["L5_TEST_DAILY_CAP<br/>User passes >10 missions in a UTC day -> only 10 counted toward weeklyScore (others logged as excluded)."]
+L5_TEST_NO_REWARDS_MODES_EXCLUDED["L5_TEST_NO_REWARDS_MODES_EXCLUDED<br/>FreePlay/Tinder missions never affect SocialScore or WeeklyScore."]
+
+
+
+
+%% =========================================================
+%% PATCH V11 — PATTERN ABSTRACTION + PROMPT MIXING (LOCK)
+%% Purpose: add a higher-level "Pattern" insight layer (Momentum Killers, Attraction Leaks,
+%% Strength Patterns, Recovery Ability) WITHOUT changing MVP scope or core loop.
+%% Patterns are SERVER-DERIVED from existing artifacts (hooks, gates, mood deltas, message grades),
+%% configured in Admin, and surfaced ONLY via the existing 3 prompt surfaces.
+%% =========================================================
+
+%% ---- Layer 0/1: exported enums + payload extension (no new screens required)
+L1_INSIGHT_TYPES_V2["L1_INSIGHT_TYPES_V2<br/>Add InsightType enum (server authoritative):<br/>- HOOK (pos/neg)<br/>- GATE_HINT (only when fail / near-miss)<br/>- PATTERN (new abstraction layer)<br/>- TEMPORAL_TREND (simple deltas over last N sessions)<br/>- SUMMARY (short 1-liner)"]
+
+L1_PATTERN_TAXONOMY_V1["L1_PATTERN_TAXONOMY_V1 (locked)<br/>PatternFamily enum:<br/>- MOMENTUM_KILLER<br/>- ATTRACTION_LEAK<br/>- STRENGTH_PATTERN<br/>- RECOVERY_ABILITY<br/>Each pattern has:<br/>patternCode, severityTier (LOW/MED/HIGH), polarity (POS/NEG/NEUTRAL), shortTitle, 1-2 sentence explanation, 1 actionable suggestion, optional 'exampleMessageIds'"]
+
+L1_INSIGHTS_PAYLOAD_V2["L1_INSIGHTS_PAYLOAD_V2 (locked payload extension)<br/>MissionEnd + Stats + CategoryDeepInsights can include:<br/>insights[] where each item:<br/>{ insightId, insightType, polarity, badgeTier, title, body, actionText?, evidenceRefs[] }<br/>evidenceRefs refer ONLY to server-known artifacts: messageId(s), hookId(s), gateId(s), moodDelta event(s), trendWindow"]
+
+%% ---- Layer 2: deterministic pattern derivation + selector
+L2_PATTERN_ENGINE_V1["L2_PATTERN_ENGINE_V1<br/>Inputs (existing): messageEvents, hookEvents, gateEvents, moodEvents, gradeTiers<br/>Output: patternsDetected[] (PatternFamily + patternCode + evidenceRefs)<br/>Rules:<br/>- Deterministic: same inputs => same patterns<br/>- No LLM freedom: LLM may TEXT-REWRITE only after server selects patternCode<br/>- Windowing: last 20 PASSED sessions for global social score; per-category windows separate"]
+
+L2_PROMPT_MIXER_POLICY_V1["L2_PROMPT_MIXER_POLICY_V1 (locked)<br/>Per surface, select a balanced mix:<br/>MISSION_END: always 1 SUMMARY + (1 POS OR neutral) + (1 NEG improvement) + (1 PATTERN) + (optional GATE_HINT if failed)<br/>STATS_PAGE: 1 TEMPORAL_TREND + 1 PATTERN + 1 POS + 1 NEG (rotate)<br/>CATEGORY_DEEP_INSIGHTS (premium): 2 PATTERN + 2 TEMPORAL_TREND + top/bottom messages bundles<br/>Hard caps: free users see capped counts; premium sees full per caps above"]
+
+L2_EVIDENCE_BINDING_V1["L2_EVIDENCE_BINDING_V1<br/>Every insight item MUST cite evidenceRefs (no naked claims).<br/>If evidence missing => insight is dropped, never shown.<br/>No personally identifying content stored in prompts; only message text already in session log."]
+
+%% ---- Layer 4: Admin configuration for patterns + prompt packs (no new prompt surfaces)
+L4_PATTERN_ADMIN_V1["L4_PATTERN_ADMIN_V1 (Dashboard/Admin)<br/>Admin can CRUD:<br/>- Pattern definitions (patternCode, family, detectionRuleRef, default copy variants)<br/>- PromptPack variants per (insightType, polarity, surface, locale)<br/>- Severity thresholds (e.g., moodDelta >= 0.2)<br/>Constraints: all codes immutable once used; version via new code."]
+
+%% ---- Wiring to the existing system spine
+SYSTEM_SPINE_OBJECT_V6 --> L1_INSIGHT_TYPES_V2
+SYSTEM_SPINE_OBJECT_V6 --> L1_PATTERN_TAXONOMY_V1
+SYSTEM_SPINE_OBJECT_V6 --> L1_INSIGHTS_PAYLOAD_V2
+L1_INSIGHT_TYPES_V2 --> L2_PATTERN_ENGINE_V1
+L2_PATTERN_ENGINE_V1 --> L2_PROMPT_MIXER_POLICY_V1
+L2_PROMPT_MIXER_POLICY_V1 --> L4_PATTERN_ADMIN_V1
+L2_EVIDENCE_BINDING_V1 --> L1_INSIGHTS_PAYLOAD_V2
+
+%% ---- Layer 5: acceptance evidence for patterns
+L5_PATTERN_EVIDENCE_TESTS_V1["L5_PATTERN_EVIDENCE_TESTS_V1<br/>Must pass:<br/>1) Pattern determinism (same events => same patterns)<br/>2) Evidence required (no evidence => drop)<br/>3) Surface mix policy enforced (caps + balance)<br/>4) Premium gating: category deep insights only if premium AND category completed"]
+
+%% =========================================================
+%% PATCH_V15_REVENUECAT (FINAL HARDENING)
+%% Goal: remove remaining Claude wiggle room around subscription state, webhook verification,
+%% restore flows, and entitlement enforcement evidence.
+%% Non-goals: does not change MVP product scope; only hardens implementation constraints.
+%% =========================================================
+
+%% --- RevenueCat: server authoritative entitlement sync ---
+RC_WEBHOOK_CONTRACT_V1["RC_WEBHOOK_CONTRACT_V1 (server authoritative)<br/>
+• Backend exposes POST /v1/billing/rc/webhook<br/>
+• Verifies RevenueCat signature + event schema; rejects on fail (401/400).<br/>
+• Idempotency: key = rcEvent.id; replay returns 200 with no-op; mismatch => 409 IDMP_MISMATCH.<br/>
+• State machine updates UserEntitlement: FREE ↔ PREMIUM; revocation is immediate (no grace).<br/>
+• Stores audit row: rcEvent.id, type, userId/appUserId, productId, entitlement, expiresAt, receivedAtUTC.<br/>
+• Any client claim of premium is ignored; UI tier = GET /v1/billing/me only."]
+
+BILLING_ME_V1["GET /v1/billing/me<br/>
+Returns authoritative tier + quotas + nextResetAtUTC + (optional) expiresAtUTC.<br/>
+Used by app on launch + after purchase/restore + before gated actions."]
+
+RC_RESTORE_FLOW_V1["RC_RESTORE_FLOW_V1<br/>
+Client: RevenueCat restorePurchases()<br/>
+Then calls POST /v1/billing/refresh (optional) OR waits for webhook;<br/>
+Backend must provide eventual consistency rule:<br/>
+• If no webhook within 60s, client polls /v1/billing/me (backoff)."]
+
+ENTITLEMENT_STATE_MACHINE_V1["ENTITLEMENT_STATE_MACHINE_V1<br/>
+FREE default at signup.<br/>
+PREMIUM granted only via verified RC webhook event or verified refresh endpoint.<br/>
+PREMIUM revoked immediately on expiration/cancel/billing_issue events.<br/>
+No manual overrides in MVP."]
+
+%% --- Evidence: must be shown in code + tests ---
+TEST_EVIDENCE_BUNDLE_V1["TEST_EVIDENCE_BUNDLE_V1 (required to claim DONE)<br/>
+• Unit tests: entitlement gate + quota window + reset math (Asia/Jerusalem) + idempotency replay.<br/>
+• Integration: simulated RC webhook (signed fixture) -> tier flips + audit row created.<br/>
+• E2E smoke: app launch -> /billing/me -> gated action -> paywall; premium -> action succeeds.<br/>
+• Security: negative tests for invalid signature, schema mismatch, replay mismatch."]
+
+SYSTEM_SPINE_OBJECT_V6 --- RC_WEBHOOK_CONTRACT_V1
+SYSTEM_SPINE_OBJECT_V6 --- BILLING_ME_V1
+SYSTEM_SPINE_OBJECT_V6 --- ENTITLEMENT_STATE_MACHINE_V1
+SYSTEM_SPINE_OBJECT_V6 --- TEST_EVIDENCE_BUNDLE_V1
+SYSTEM_SPINE_OBJECT_V6 --- RC_RESTORE_FLOW_V1

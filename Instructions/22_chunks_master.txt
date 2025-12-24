@@ -1,0 +1,1716 @@
+# SocialGym V15 — 22 Chunks Master Implementation Plan (V9 HARDENED) (LOCKED)
+
+**Purpose:** This is the single source-of-truth implementation plan Claude must follow chunk-by-chunk to build a fully working MVP with zero naming drift.
+**Golden rule:** The *idea* and user-facing loop stays exactly as defined in the Mermaid map; we only implement it faithfully.
+
+## LOCK PACK (must be loaded before any chunk)
+Claude must keep these files open and treat them as immutable contracts:
+
+1) `socialgym_mvp_minimap_l0-l5_with_subscriptions_v15_patterns_revenuecat_final.mmd`  (Mermaid MVP Constitution)
+2) `SocialGym_Screens_Spec_V5_RevenueCat_V15.md`  (All screens + what appears where)
+3) `SocialGym_Insight_Architecture_Spec_V5_RevenueCat_V15.md`  (Insight system, prompts, patterns, dedupe, budgets)
+4) `SocialGym_Claude_Implementation_Protocol_V10_RevenueCat_V15.md`  (Workflow rules, evidence gate, stop-on-error)
+
+## Global invariants (non-negotiable)
+
+## CANONICAL CODES & OBJECTS (MUST MATCH OTHER V15 FILES — NO RENAMES)
+
+**Game modes (exact):** `PRACTICE_HUB`, `FREEPLAY`, `TINDER_SWIPE`
+
+**Prompt surfaces (exact):** `MICRO_IN_MISSION`, `MISSION_END`, `STATS_PAGE`
+
+**Entitlement states (exact):** `FREE`, `PREMIUM` (server authoritative; RevenueCat is the source for entitlement state)
+
+**Insight entity families (exact):**
+- `HOOK` (positive/negative)
+- `GATE` / `GATE_SET` (internal name/code; user-facing hints via prompt variants only)
+- `PATTERN` (patternCode; includes Momentum Killers / Attraction Leaks / Strength Patterns / Recovery Ability)
+- `TEMPORAL_TREND` (time-series derived insights)
+- `MESSAGE_PICK` (best/worst message bundles)
+
+**Admin-configurable objects (exact concepts):**
+- Hook definitions (+/-) — immutable code once used
+- Gate sets — immutable code once used; display name is NOT exposed to user (only hint prompts)
+- Pattern definitions — `patternCode` + rule reference + copy variants
+- Prompt packs keyed by: `(surface, insightType, polarity, locale, variant)` — all prompts shown in-app come from prompt packs
+
+**Immutability rule:** Codes are immutable once referenced; “change meaning” MUST be done by creating a new code/version.
+
+- **3 modes only:** PRACTICE_HUB, FREEPLAY, TINDER_SWIPE.
+- **3 prompt surfaces only:** MICRO_IN_MISSION, MISSION_END, STATS_PAGE (plus CATEGORY_DEEP_INSIGHTS as a *premium* view defined as a surface section inside the Stats/Category screens—do not invent new surfaces).
+- **Server authoritative:** rewards, grades, stats, leaderboard, entitlements, cooldowns; client never “decides”.
+- **NO_REWARDS modes:** FREEPLAY and TINDER_SWIPE must never write global rewards/aggregates (enforced by a forbidden-writes ledger).
+- **Determinism:** idempotency keys + requestHash canonicalization + ordering via expectedNextIndex (single source of truth).
+- **Entitlement gating:** RevenueCat entitlement is required for Premium-only views/actions; all enforcement points must have soft paywalls (no silent failures).
+
+## Mandatory per-chunk execution loop (Claude must follow)
+For each chunk:
+1) PLAN (exact file list + API/contracts touched + risks)
+2) IMPLEMENT
+3) SELF-AUDIT WITH EVIDENCE (code references + tests run)
+4) ATTACK (10 break attempts) + patch
+5) VERIFY (tests green, types/lint, invariants)
+6) LOCK (write a “Lock Report” section for the chunk)
+
+If Claude cannot provide evidence, the chunk is **not done**.
+
+---
+
+# SocialGym V15 — 22 Chunks Master Implementation Plan (V8 HARDENED) (LOCKED, Claude-executable)
+
+This file is the single operational work plan for implementing the MVP end-to-end.
+It MUST remain 100% consistent with the V15 Lock Pack:
+- socialgym_mvp_minimap_l0-l5_with_subscriptions_v15_patterns_revenuecat_final.mmd
+- SocialGym_Screens_Spec_V5_RevenueCat_V15.md
+- SocialGym_Insight_Architecture_Spec_V5_RevenueCat_V15.md
+- SocialGym_Claude_Implementation_Protocol_V10_RevenueCat_V15.md
+
+If any conflict is detected, STOP and escalate; do not “best guess”.
+
+# V15 LOCK PACK — Canonical Constants (DO NOT RENAME)
+
+## Modes (EXACTLY 3)
+- PRACTICE_HUB
+- FREEPLAY (NO_REWARDS)
+- TINDER_SWIPE (NO_REWARDS)
+
+## Prompt Surfaces (EXACTLY 3)
+- MICRO_IN_MISSION
+- MISSION_END
+- STATS_PAGE
+
+## Difficulty enum (EXACT)
+- EASY / MEDIUM / HARD / ELITE
+
+## Grades (derived from 5 checklist items per user message)
+- 5/5 => S_PLUS
+- 4/5 => S
+- 3/5 => A
+- 2/5 => B
+- 1/5 => C
+- 0/5 => D
+
+## Rewards policy (server authoritative)
+- Only PRACTICE_HUB can write global rewards/aggregates.
+- FREEPLAY + TINDER_SWIPE MUST be enforced as NO_REWARDS:
+  - NO XP/coins writes
+  - NO session->aggregate writes
+  - Still: in-session micro feedback + mission-end summary allowed (read-only effects).
+
+
+## Insight discipline (must hold everywhere)
+- Insights are server-selected from computed evidence; LLM cannot invent evidence or override pass/fail, gates, hooks, patterns, or entitlements.
+- If evidence is missing/inconsistent: drop the insight (show nothing) rather than guessing.
+- Rolling windows: global Social Score uses last 20 PASSED missions; per-category uses last 20 PASSED in that category.
+
+## Prompt mixing policy (Mission End default)
+- Always: 1 SUMMARY
+- Always: 1 positive/neutral reinforcement (HOOK or PATTERN)
+- Always: 1 improvement item (HOOK or PATTERN)
+- Always: 1 PATTERN if detected (else HOOK fallback)
+- Only if failed/near-miss: 1 GATE_HINT
+- Caps vary by entitlement tier (RevenueCat).
+
+
+## Required workflow per chunk (non-negotiable)
+For EACH chunk:
+1) SCOUT: inventory existing code + gaps vs this chunk deliverables
+2) AUDIT: produce a patch plan referencing file paths + exact search anchors
+3) EXECUTE: implement only the planned changes
+4) VERIFY: run tests/lint/typecheck + manual smoke steps
+5) REPORT: Done Checklist + any deviations
+
+STOP-ON-ERROR: if any VERIFY step fails, fix before moving forward.
+
+## One-time confirmations required (LOCKED — zero wiggle)
+
+These choices are now **final** and must be treated as immutable contracts in code, docs, tests, and dashboard tooling.
+
+1) Health endpoint path:
+   - **GET /health** (non-versioned)
+
+2) Auth endpoints naming (LOCKED):
+   - **POST /v1/auth/signup**
+   - **POST /v1/auth/login**
+   - **POST /v1/auth/logout**
+   - **GET  /v1/auth/me**
+
+Stop condition:
+- If existing repo paths differ, **do NOT invent alternates**. Patch the plan/specs first or add a compatibility alias layer explicitly documented in API_INDEX.md (no silent aliasing).
+===============================================================================
+SOCIALGYM — V15 MASTER IMPLEMENTATION PLAN (22 CHUNKS)
+Version: V15 (RevenueCat final)
+Generated: 2025-12-23
+
+This is the single source-of-truth implementation plan for Claude-in-terminal.
+It is designed to be “no-wiggle”: each chunk has explicit outcomes, artifacts, and verification gates.
+
+FILES THIS PLAN MUST MATCH (V15):
+- socialgym_mvp_minimap_l0-l5_with_subscriptions_v15_patterns_revenuecat_final.mmd
+- SocialGym_Claude_Implementation_Protocol_V10_RevenueCat_V15.md
+- SocialGym_Insight_Architecture_Spec_V5_RevenueCat_V15.md
+- SocialGym_Screens_Spec_V5_RevenueCat_V15.md
+
+GLOBAL NON-NEGOTIABLES (apply to every chunk)
+1) Scope lock
+   - Exactly 3 user game modes: PRACTICE_HUB, FREEPLAY, TINDER_SWIPE.
+   - Prompt surfaces only: MICRO_IN_MISSION, MISSION_END, STATS_PAGE.
+   - Category Deep Insights is a premium *view* inside STATS_PAGE (not a 4th surface).
+   - Premium gating via RevenueCat “soft paywall” only (never break core flow).
+   - No stealth extra systems outside the V15 specs.
+
+2) Determinism + server authority
+   - Backend is authoritative for coins/xp/stats aggregates and all “writes that matter”.
+   - NO_REWARDS modes (FREEPLAY/TINDER) must never write global aggregates or rewards.
+
+3) Protocol / workflow for Claude (per Protocol V10)
+   - Always follow: SCOUT → AUDIT → EXECUTE → VERIFY → REPORT.
+   - Stop-on-error: if any check fails, do not continue; produce a precise failure report + fix plan.
+   - No invented identifiers: do not add endpoints, enums, DB fields, or tables that are not in V15.
+   - Windows-safe commands and paths. No Bash-only assumptions.
+
+4) Required verification at end of every chunk
+   - Typecheck + lint + tests (as defined by repo tooling).
+   - Smoke-run the relevant app(s) and hit key endpoints.
+   - Provide a short “Done Checklist” with file paths and proof (grep terms / endpoint responses).
+
+================================================================================
+V6 WAR-MACHINE HARDENING ADDENDUM (APPLIES TO ALL 22 CHUNKS)
+Date: 2025-12-23
+Purpose: eliminate Claude wiggle-room by embedding P0–P9 lockpack requirements, canonical identifiers, and an always-on evidence/test matrix.
+Non-negotiable: This addendum is REQUIRED reading before Chunk 1 and must be enforced in every chunk run.
+
+A) P0–P9 LOCKPACK (MUST BE PRESENT IN OUTPUT)
+P0 — Canonical Contracts Appendix
+- A single place that defines: API JSON envelopes (success/error), status code policy, error code enums, idempotency rules, ordering rules, and determinism rules.
+- Claude must NOT introduce alternate envelopes, ad-hoc errors, or mixed success shapes.
+
+P1 — API Index
+- A complete index of endpoints (method + path) with request/response DTO names, auth, idempotency requirements, and NO_REWARDS forbidden-writes flags.
+- Claude must NOT add endpoints outside this index.
+
+P2 — RevenueCat Entitlement State Machine
+- A deterministic state machine for: FREE, PREMIUM_ACTIVE, PREMIUM_GRACE (optional), PREMIUM_EXPIRED, ENTITLEMENT_UNKNOWN.
+- Source of truth: server.
+- Client can display UI state, but server enforces gating.
+
+P3 — Cooldown Enforcement Service
+- Central, server-side enforcement for: PracticeHub daily cap (FREE), TinderSwipe cooldown (FREE), any premium/unlimited logic.
+- Requires idempotency + time source rules (Asia/Jerusalem). No client-only enforcement.
+
+P4 — Forbidden-Writes Ledger (NO_REWARDS)
+- For FREEPLAY and NO_REWARDS modes: an explicit “forbidden writes list” (XP/coins/global stats/category progress).
+- Enforcement is server-side in every relevant endpoint/transaction.
+
+P5 — Screens Spec Index + Acceptance Criteria
+- Screen list + what each shows, plus free vs premium gating points.
+- Claude must implement only what is defined (no extra screens/features).
+
+P6 — Prompt-Slot Budgets + Priority/Dedupe
+- Exactly how many prompts per surface, how selection works, dedupe rules, and stable ordering.
+- Ensures predictable UX and avoids “prompt spam”.
+
+P7 — Leaderboard/SocialScore Determinism + Anti-Abuse
+- SocialScore definition, eligibility gates (20 missions), “last 20 sessions” window, weekly reset, ranking tie-breakers, abuse controls.
+
+P8 — Tests & Evidence Matrix
+- For each chunk: required tests, what they prove, and “evidence artifacts” (logs, screenshots, curl outputs, unit tests).
+- No chunk may be marked DONE without evidence.
+
+P9 — No-Invention Rule Upgrade
+- If a concept/name is not defined in: Mermaid Map + Screens Spec + Insight Spec + Protocol + API Index + Canonical Contracts, it is forbidden.
+- Allowed action: pause and request an explicit patch to the specs (do not invent).
+
+B) CANONICAL IDENTIFIER REGISTRY (CIR) — LOCKED NAMES
+These identifiers are LOCKED. They must match across: code, docs, endpoints, DTOs, DB, and tests.
+
+1) Game Modes (EXACTLY 3)
+- PRACTICE_HUB
+- FREEPLAY
+- TINDER_SWIPE
+
+2) Prompt Surfaces (EXACTLY 3 surfaces; other UIs reuse these surfaces’ prompt libraries)
+- MICRO_IN_MISSION
+- MISSION_END
+- STATS_PAGE
+Note: Category Deep Insights is a VIEW that reuses STATS_PAGE prompt surface with a category scope filter (not a 4th surface).
+
+3) Grades (mission/message) — stable ordering
+- S_PLUS, S, A, B, C, D, F
+UI may show: “S+”, “S”, “A”, “B”, “C”, “D”, “F” but internal enum is above.
+
+4) Entitlement / Subscription
+- entitlementSource: REVENUECAT
+- entitlementState (server-derived): FREE | PREMIUM_ACTIVE | PREMIUM_EXPIRED | ENTITLEMENT_UNKNOWN
+No grace by default unless explicitly enabled later.
+
+5) Cooldowns / Caps (server enforced)
+- PRACTICE_HUB_FREE_DAILY_CAP: 2 missions per rolling 24h (Asia/Jerusalem clock)
+- TINDER_SWIPE_FREE_COOLDOWN: 1 event per rolling 72h (Asia/Jerusalem clock)
+- PREMIUM: unlimited (no caps, no cooldown)
+
+6) Insight Abstractions
+- Hook (positive/negative)
+- Gate (required set / pass-fail)
+- MoodTimeline (per-user-message dot series)
+- Pattern (new abstraction): MOMENTUM_KILLER | ATTRACTION_LEAK | STRENGTH_PATTERN | RECOVERY_ABILITY
+Patterns are computed server-side from hooks/gates/temporal features, then rendered as prompts in the allowed surfaces.
+
+C) GLOBAL “NO NAME MISMATCH” RULE
+- Any identifier used in code must appear in CIR OR in the Canonical Contracts Appendix / API Index.
+- If Claude wants to rename: forbidden. Fix by patching specs first, then code.
+
+D) GLOBAL DONE CRITERIA (PER CHUNK)
+A chunk can be locked only if ALL are true:
+1) Implementation matches specs (no drift).
+2) All required tests pass.
+3) Evidence artifacts exist and are linked in the chunk’s Final Report.
+4) Cross-chunk contract checks pass (DTO names, endpoints, enums, RBAC, entitlement gates).
+5) No “TODO/TBD” remain in code for that chunk’s scope.
+
+================================================================================
+================================================================================
+
+
+---
+
+# V9 HARD BLOCKERS + HARDENING PATCHES (PATCHED FROM V8)
+
+These are the **highest-risk failure modes** when an LLM implements this plan. V9 hardens them with explicit contracts, registries, and “stop conditions”.
+
+## A) Canonical Name Registry (must be used verbatim)
+- **Game modes:** `PRACTICE_HUB`, `FREEPLAY`, `TINDER_SWIPE`
+- **Prompt surfaces (EXACTLY 3; immutable):** `MICRO_IN_MISSION`, `MISSION_END`, `STATS_PAGE`
+  - **Clarification (NO 4th surface):** “Category Deep Insights” is a *premium view/section rendered inside* `STATS_PAGE`.
+    - It may have its own screen/UI route, but it MUST reuse the `STATS_PAGE` prompt surface and MUST NOT introduce `STATS_PAGE` (Category Deep Insights view) as a surface, enum, or prompt library.
+    - Any code/config referring to `STATS_PAGE` (Category Deep Insights view) is invalid and must be rejected as invention.
+
+- **Grades:** `S_PLUS`, `S`, `A`, `B`, `C` (single canonical mapping from per-message checklist → grade)
+- **Entitlements:** `FREE`, `PREMIUM` (source-of-truth = RevenueCat entitlement state machine)
+- **NO_REWARDS modes:** `FREEPLAY`, `TINDER_SWIPE` (enforced by Forbidden-Writes Ledger)
+
+## B) API Index & Canonical Envelopes (no silent endpoints)
+- Every endpoint must be registered in **API_INDEX.md** (method, path, auth, entitlement gate, idempotency key scope, request/response schema refs).
+- All responses must use the canonical envelope: `{ ok: true, data, meta }` or `{ ok: false, error: { code, message, details? }, meta }`.
+
+## C) Idempotency & Ordering (anti-double-spend)
+- All “rewarding” mutations (XP/coins/session finalize/leaderboard rewards) must enforce **idempotency** with `Idempotency-Key`.
+- Mission turn ordering is enforced with **expectedNextIndex**; server rejects out-of-order turns with a typed error code.
+
+## D) Forbidden-Writes Ledger (NO_REWARDS enforcement)
+- For `FREEPLAY` and `TINDER_SWIPE`: **no writes** to global aggregates, coins, XP, streak, leaderboard, unlocks.
+- Only allowed writes: session transcript, per-turn feedback artifacts (non-aggregate), and analytics events.
+
+## E) Evidence Matrix (LLM must prove correctness)
+For every chunk, Claude must provide:
+1) list of files changed/created, 
+2) exact grep-able tokens proving contracts wired, 
+3) tests executed + outputs, 
+4) “negative tests” (expected failures), 
+5) migration status (if DB touched).
+
+## F) Clock & Reset Rules
+- All “24h / 72h caps” and weekly leaderboard reset use **Asia/Jerusalem** as the product clock.
+- Leaderboard reset: **every 7 days**, with deterministic week bucket key `leaderboardWeekId` (defined once; used everywhere).
+
+---
+
+CHUNK 00 — EXECUTION ENVIRONMENT PREFLIGHT (hard stop gate)
+
+Goal
+- Prevent “tooling thrash” before any code work. This chunk is mandatory and must pass **before** Chunk 01.
+
+Deliverables
+- A single preflight report pasted into evidence (copy/paste output) covering:
+  - OS mode: Windows native vs WSL2 vs Linux
+  - Node version: `node -v`
+  - Package manager: `pnpm -v` (required). If missing: install pnpm and re-run; do NOT switch to npm/yarn unless the plan is explicitly patched.
+  - Repo install: `pnpm install`
+  - Typecheck: `pnpm typecheck` (or repo-defined equivalent)
+  - Lint: `pnpm lint` (or repo-defined equivalent)
+  - Format check: `pnpm format:check` (if present)
+  - If docker is part of this repo’s bootstrap: `docker --version` + `docker compose version` + a minimal `docker compose up -d` sanity.
+    - If docker is unavailable on the machine: STOP and patch the plan to a no-docker dev path (don’t “try random docker fixes”).
+
+Verify / proofs (required)
+- Paste the full command outputs for the above checks.
+- If any fails: STOP-ON-ERROR, fix tooling/environment, then re-run preflight until green.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not change repo tooling choices (pnpm/dockerscripts) without a spec patch.
+- Do not “work around” missing tools by changing commands; fix the environment.
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- Paste full preflight outputs (not summaries).
+
+C) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- `pnpm` missing.
+- Install/typecheck/lint cannot be run.
+- Docker required by repo but unavailable.
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+CHUNK 01 — REPO BOOTSTRAP (monorepo wiring + local dev)
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- A clean repo that installs, typechecks, lints, and runs backend & mobile shells locally.
+
+Deliverables
+- Monorepo layout + package manager pinned (pnpm preferred).
+- Docker compose (Postgres + optional Redis if spec includes it) OR documented local equivalent.
+- Backend health endpoint wired and reachable.
+- Mobile app booting to auth entry screen (no real logic yet).
+
+Hard rules
+- Do not implement product logic here. Only bootstrap.
+
+Verify / proofs
+- `pnpm install` succeeds.
+- `pnpm typecheck`, `pnpm lint` succeed.
+- `docker compose up -d` brings required infra up.
+- `GET /health` returns success envelope.
+
+Report must include
+- Exact commands run
+- Any env vars required and where they live (.env.example)
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 02 — BACKEND FOUNDATIONS (contracts, envelopes, error taxonomy, env)
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- Establish the canonical HTTP API envelope, error schema, and environment contract so later chunks cannot drift.
+
+Deliverables
+- Canonical JSON envelopes: success + error (exact shape).
+- Error codes + HTTP mapping (single list).
+- Request validation strategy (DTO + zod/class-validator per stack).
+- Environment contract (timezone, normalization, size limits) enforced.
+- Central logging (structured) + requestId / traceId.
+
+Verify / proofs
+- Intentional validation error returns canonical error envelope.
+- Unknown route returns canonical error envelope (not framework default).
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 03 — DB / PRISMA FOUNDATION (schema skeleton + migrations discipline)
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- DB schema baseline that supports users, sessions, missions, turns, and stats aggregates WITHOUT allowing double writes.
+
+Deliverables
+- Prisma schema (or equivalent) aligned to Layer 3 in mermaid.
+- Migration discipline: one migration per chunk max; no “drift fixes” later.
+- Constraints for:
+  - single-active session (as defined in V15)
+  - idempotency keys (scope + uniqueness)
+  - NO_REWARDS protections (cannot accidentally write rewards)
+
+Verify / proofs
+- Fresh DB migrate works from empty database.
+- Basic insert/select on User works via app.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 04 — AUTH (signup/login/JWT + single-active session)
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- Users can signup/login; backend issues JWT; single-active session rules enforced.
+
+Deliverables
+- Endpoints for signup/login per V15 naming + contracts.
+- Password hashing + basic rate-limit guard (simple).
+- JWT middleware/guard.
+- Single-active session: logging in invalidates previous or enforces rule (per V15).
+
+Verify / proofs
+- Signup → login → access protected endpoint works.
+- Two logins: verify single-active behavior exactly matches spec.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 05 — REVENUECAT FOUNDATION (entitlements + restore + manage)
+### COOLDOWNS (LOCKED BEHAVIOR)
+- FREE users:
+  - **Practice Hub:** max **2 missions started** per rolling **24 hours**
+  - **Tinder Swipe:** max **1 run started** per rolling **72 hours**
+- PREMIUM users:
+  - unlimited starts (subject to abuse controls / rate limits)
+- Enforcement:
+  - enforce on **mission start** (server authoritative)
+  - return a canonical “PAYWALL_REQUIRED” or “COOLDOWN_ACTIVE” style error envelope
+  - frontend shows **soft paywall** (never hard-block UI without explanation)
+
+
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- Soft paywall wiring exists end-to-end (mobile ↔ RevenueCat ↔ backend gating decisions).
+
+Deliverables (mobile)
+- RevenueCat SDK initialization, user identity mapping, listener for entitlement changes.
+- “Subscription Paywall Modal” (soft): can close; never blocks non-premium flows.
+- “Manage Subscription” screen and “Restore Purchases” flow.
+
+Deliverables (backend)
+- Minimal receipt/entitlement verification strategy per V15 (if backend needs it).
+- Premium flag resolution: always derived (not manually written).
+
+Verify / proofs
+- With no entitlement: premium-only screen shows paywall.
+- After restore/mock entitlement: premium screen unlocks.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 06 — CONTENT META API (categories, personas, styles, missions list)
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- Mobile and dev dashboard can fetch meta: categories, personas, AI styles, missions.
+
+Deliverables
+- `/v1/meta/*` style endpoints (exact naming per V15) returning:
+  - categories (with difficulty)
+  - personas
+  - AI styles
+  - mission definitions needed to start a mission
+
+Verify / proofs
+- Dev dashboard “Load Meta” works against live backend.
+- Mobile Practice Hub can render from meta without hardcoding.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 07 — DEV DASHBOARD MVP (read/write config slots + mission start)
+**Terminology lock:** this web tool is called **Developer Dashboard** and includes a **Mission Builder**. Missions reference both `aiContractCode` and `aiStyleCode` (aka **AI Contract** + **AI Style**).
+
+### MUST INCLUDE (to match V15 Mermaid + Insight Architecture)
+- CRUD UI + Admin APIs for:
+  - **Hooks** (+/-) with immutable `hookCode`
+  - **Gate sets** with immutable `gateSetCode` and **hint prompt variants** (no user-facing gate names/IDs)
+  - **Patterns** with immutable `patternCode` + “rule reference” field + copy variants
+  - **Prompt Packs** keyed by: `(surface, insightType, polarity, locale, variant)`
+- “No invention” guardrails in UI:
+  - dropdowns must be populated ONLY from persisted codes (no free-text codes)
+  - prevent deleting any code already referenced by missions/sessions (soft-disable only)
+- Export/Import:
+  - one-click export JSON of all configs (hooks, gates, patterns, prompt packs) for backup/versioning
+  - import runs strict validation; rejects unknown enums / missing required fields
+
+
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- The dev dashboard can load meta, edit configs, save/load slots, and start a mission.
+
+Deliverables
+- Single-file HTML dashboard (as per V15) with:
+  - Load Meta / Load Missions / Load Everything
+  - Config slots (save/load)
+  - Engine Map and Practice Hub tabs (MVP functions only)
+  - “Start Mission” request builder
+
+Verify / proofs
+- Config slot roundtrip (save then load) is lossless.
+- Start Mission from dashboard results in a server mission session.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 08 — MISSION LIFECYCLE CORE (start → turn loop → end)
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- Implement the server-authoritative mission session lifecycle with strict ordering and idempotency.
+
+Deliverables
+- Start mission endpoint creates missionSession, returns sessionState envelope.
+- Turn endpoint:
+  - accepts expectedNextIndex
+  - idempotent with idempotencyKey
+  - returns updated missionState, micro feedback payload, and AI reply
+- End mission endpoint finalizes mission and returns mission end summary.
+
+Verify / proofs
+- Replay same turn with same idempotencyKey returns same result.
+- Replay with mismatch hash fails with correct error.
+- Out-of-order expectedNextIndex is rejected.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 09 — AI PROVIDER WRAPPER (fast, safe, testable)
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- A single AI service boundary that can be mocked, cached, and instrumented.
+
+Deliverables
+- AIClient interface + implementation (OpenAI/etc per your choice).
+- Timeouts + retries (bounded) + circuit breaker-lite.
+- Deterministic “mock AI” mode for tests/dev.
+
+Verify / proofs
+- End-to-end mission with mock AI returns in < 300ms typical.
+- Real AI path logs token usage + latency.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 10 — MESSAGE SCORING (5-checklist → grade tier → numeric)
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- Every user message is evaluated by exactly 5 checklist items and mapped to grade tiers exactly as V15 describes.
+
+Deliverables
+- Scoring function:
+  - 5 boolean checks
+  - grade tier mapping (S_PLUS/S/A/B/C etc per spec)
+  - numeric score mapping (legacy score if still required)
+- Output includes per-check results and “why” tokens for insight prompts.
+
+Verify / proofs
+- Provide 10 fixed test messages and assert deterministic outputs.
+- Ensure no extra checks exist beyond the 5.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 11 — DYNAMICS / MOOD (missionState updates)
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- Maintain missionState (mood/tension/progressPct/status) server-authoritatively.
+
+Deliverables
+- dynamics profile evaluation per turn
+- missionState update rules
+- export missionState to client every turn
+
+Verify / proofs
+- A cold/short message decreases mood/tension appropriately (tests).
+- ProgressPct monotonically behaves (no backward jumps unless spec allows).
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 12 — GATES + OBJECTIVES (hard constraints)
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- Gates and objectives are enforced consistently in the turn loop and in mission end.
+
+Deliverables
+- GateSet evaluation per turn
+- Objective evaluation rules
+- Mission end reason codes (explicit list)
+
+Verify / proofs
+- A mission ends when a gate fails (or when an objective completes), exactly once.
+- No double-finalization (idempotent end).
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 13 — PROMPT SURFACES SYSTEM (libraries + triggers)
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- Implement the prompt library + trigger mechanism for exactly 3 surfaces.
+
+Deliverables
+- Prompt libraries:
+  - MICRO_IN_MISSION
+  - MISSION_END
+  - STATS_PAGE
+- Trigger system:
+  - based on scoring checks, grades, patterns, and missionState
+  - deterministic selection policy (priority + tie-break)
+- Ensure “prompt outputs” are separate from core stats.
+
+Verify / proofs
+- For a given test conversation, selected prompts are reproducible across runs.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 14 — PATTERNS LAYER (Momentum Killers / Attraction Leaks / Strength / Recovery)
+### SOCIAL SCORE + WEEKLY TOURNAMENT (LOCKED)
+- **Eligibility:** Social Score activates after **20 PASSED missions** exist in the user’s history window.
+- **Computation window:** use the **last 20 PASSED missions** only (not failed, not FREEPLAY/TINDER, not NO_REWARDS).
+- **Display:**
+  - In **Stats Overview**: replace the legacy “streak tile” with a **Social Score tile** (0–100).
+  - Tapping the tile opens **Social Score Screen**:
+    - Top: user Social Score + breakdown (brief)
+    - Bottom ~60%: **Global weekly leaderboard TOP 50** players (FREE users can view)
+- **Weekly reset:** leaderboard uses Social Score **reset every 7 days** (weekly tournament).
+- **Rewards:** top ranks receive rewards (Coins/Gems):
+  - Rank #1 = “Player of the Week” (largest reward) + name shown prominently
+  - Ranks #2–#3 = smaller rewards; only top 3 are highlighted
+- **Anti-abuse (minimum):**
+  - leaderboard score is server authoritative; derived only from stored mission results
+  - deny “spam grinding” by enforcing mission cooldowns + ignoring NO_REWARDS sessions
+  - one user = one entry; deterministic ordering tie-breakers documented in API contract
+
+
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- Derive pattern labels from sequences of turns and expose them to insight prompts.
+
+Deliverables
+- Pattern engine producing:
+  - momentum_killers[]
+  - attraction_leaks[]
+  - strength_patterns[]
+  - recovery_ability (scalar or tier)
+- Clear mapping rules from raw per-turn data.
+
+Verify / proofs
+- 5 scenario scripts (good opener, needy spam, recovery after rejection, etc) produce expected pattern tags.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 15 — MISSION END SUMMARY (UI + backend contract)
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- Mission End screen shows rewards, top/bottom messages, key prompts, and CTAs.
+
+Deliverables
+- Backend missionEnd payload contract (exact fields).
+- Mobile Mission End UI per legacy reference but V15 scope.
+- CTA routes:
+  - Practice Again
+  - Back to Missions
+  - View Full Stats
+
+Verify / proofs
+- NO_REWARDS modes show 0 XP/Coins and no global writes.
+- Practice Hub mode writes rewards & updates aggregates once.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 16 — STATS HOME (tab) + PERFORMANCE SUB-SCREENS
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- Stats home summary + navigation to performance, tips, advanced (paywalled), etc.
+
+Deliverables
+- Stats Home:
+  - XP/level, coins, gems
+  - quick tiles to Performance / Social Score / Category Deep Insights / Message Analyzer / Tips / Advanced
+- Performance screen:
+  - weekly frame
+  - key metrics tiles
+  - trait cards with “How to Improve” CTA (can be stub if not in scope)
+
+Verify / proofs
+- Stats read model is entirely backend-derived; no frontend fake aggregates.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 17 — SOCIAL SCORE + WEEKLY TOURNAMENT (free to view)
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- Show the combined Social Score trend and weekly “tournament” summary.
+
+Deliverables
+- Backend: compute SocialScore series (simple weighted sum of traits per V15).
+- Mobile: Social Score screen with graph + share CTA (share can be stubbed to native share).
+
+Verify / proofs
+- After a mission in PRACTICE_HUB, SocialScore updates.
+- FREEPLAY/TINDER do not affect SocialScore.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 18 — CATEGORY DEEP INSIGHTS (premium + requires category gold)
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- Deep Insights page available only when premium AND category completion is “gold” (per V15).
+
+Deliverables
+- Backend: category completion state + gold threshold.
+- Premium gating + category-gold gating enforced.
+- UI: deep insights modules (can be minimal but real).
+
+Verify / proofs
+- Non-premium: shows paywall.
+- Premium but not gold: shows “Not eligible yet” state.
+- Premium + gold: shows insights.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 19 — MESSAGE ANALYZER (premium)
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- Allow user to paste a message and receive analysis + suggested rewrites (premium).
+
+Deliverables
+- UI input + results cards
+- Backend endpoint to analyze message using same scoring & prompt system
+- Rate limiting and safety filter (no harmful content generation)
+
+Verify / proofs
+- Non-premium → paywall.
+- Premium → result includes:
+  - 5-check evaluation
+  - 1–3 improved variants
+  - a short explanation.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 20 — PRACTICE HUB (mobile) + MISSION PICKER
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- Practice Hub screen shows categories/missions and starts PRACTICE_HUB sessions.
+
+Deliverables
+- Practice Hub UI per screens spec.
+- Mission picker: selects missionId, personaId, aiStyleId, difficulty.
+- Start mission call wiring.
+
+Verify / proofs
+- Starting from Practice Hub produces a mission session and navigates to Mission Chat.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 21 — FREEPLAY MODE (mobile)
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- FreePlay is a NO_REWARDS mode: free scenario selection and chat mission with micro feedback.
+
+Deliverables
+- FreePlay entry screen (scenario builder) and mission start with mode=FREEPLAY.
+- Enforced NO_REWARDS on backend.
+
+Verify / proofs
+- Mission end shows zero rewards and no aggregate changes.
+- Still shows micro feedback in mission.
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
+CHUNK 22 — TINDER SWIPE MODE (mobile) + E2E HARDENING
+### Chunk Gate (must satisfy before LOCK)
+- [ ] **Contracts referenced:** explicit pointers to Mermaid nodes/contracts + Insight Spec sections + Screens Spec screen IDs impacted.
+- [ ] **No-name-drift:** confirm all enums/IDs/route names exactly match contracts (include a grep/CTRL+F list).
+- [ ] **Tests & Evidence:** list commands run + output summary; include at least 1 test per critical path added in this chunk.
+- [ ] **Abuse/edge handling:** cooldowns, idempotency, entitlement gating, NO_REWARDS forbidden-writes checked where applicable.
+- [ ] **Rollback safe:** migrations/config changes are backward compatible or include a migration plan.
+
+Goal
+- Tinder Swipe mode as NO_REWARDS, plus final end-to-end hardening and performance pass.
+
+Deliverables
+- Tinder Swipe UI:
+  - swipe cards
+  - character filtering by attraction preference (if in V15)
+  - match triggers mission start with mode=TINDER_SWIPE
+- E2E tests:
+  - 3 full flows: PRACTICE_HUB, FREEPLAY, TINDER
+  - 10 negative tests (idempotency, out-of-order, paywall gating)
+- Performance:
+  - record AI latency distribution
+  - add caching where allowed (never cache personalized sensitive content)
+
+Verify / proofs
+- All tests green.
+- A “Release Checklist” is produced (env, secrets, runbooks).
+
+--- PER-CHUNK ANTI-FAIL BLOCK (MANDATORY) ---
+A) NO-INVENTION / NO-DRIFT
+- Do not add new endpoints, tables, enums, screens, or prompt surfaces beyond the locked specs.
+- If something is unclear: STOP and request a spec patch (do not guess).
+
+B) EVIDENCE REQUIRED TO MARK DONE
+- 3+ code citations: file paths + key functions/classes created/edited.
+- 3+ runtime proofs: curl/HTTP outputs for endpoints added/changed, plus server logs (sanitized).
+- Tests: unit/integration as defined by the Tests & Evidence Matrix (P8).
+
+C) CROSS-CHUNK GLUE CHECKS
+- Verify all referenced identifiers exist in CIR (modes/surfaces/grades/entitlement states).
+- Verify API Index coverage: endpoint is in P1; request/response shapes match P0.
+- Verify NO_REWARDS enforcement where applicable (P4).
+
+D) STOP CONDITIONS (FAIL FAST)
+Stop and report if ANY occurs:
+- A missing identifier would force invention.
+- A contract shape mismatch is found.
+- A test cannot be written or run due to missing harness.
+- A change would violate “Exactly 3 modes / 3 prompt surfaces”.
+
+--- END PER-CHUNK ANTI-FAIL BLOCK ---
+================================================================================
+END STATE CHECKLIST (must be true before you declare MVP done)
+- All 3 modes implemented and distinct.
+- Prompt system exists with exactly 3 surfaces.
+- Patterns layer works and feeds prompts.
+- RevenueCat gating works (soft paywall) and restore works.
+- NO_REWARDS truly prevents global writes.
+- Dev dashboard can load meta, edit/save slots, and start missions.
+- Typecheck/lint/tests green.
+================================================================================
+APPENDIX A — Endpoint Catalog (from Mermaid V15 + required infra/auth locks)
+(Claude must implement these EXACT methods/paths; no renames; any additions require explicit approval.)
+
+### Infra endpoints
+- GET /health   (if chosen in confirmations)
+
+### Auth endpoints (must be locked by confirmation 2)
+- POST /v1/auth/signup (or register)
+- POST /v1/auth/login
+- POST /v1/auth/logout
+- GET  /v1/auth/me
+
+
+### Core MVP endpoints
+
+
+- GET /v1/admin/meta
+- GET /v1/billing/me
+- GET /v1/catalog/practice
+- GET /v1/entitlements
+- GET /v1/entitlements/status
+- GET /v1/sessions/active
+- GET /v1/sessions/state
+- GET /v1/stats/advanced
+- GET /v1/stats/category/
+- GET /v1/stats/message-analyzer/candidates
+- GET /v1/stats/overview
+- POST /v1/admin/seed/minimal
+- POST /v1/billing/rc/webhook
+- POST /v1/billing/refresh
+- POST /v1/billing/revenuecat/sync
+- POST /v1/billing/revenuecat/webhook
+- POST /v1/entitlements/refresh
+- POST /v1/sessions/abort
+- POST /v1/sessions/end
+- POST /v1/sessions/pause
+- POST /v1/sessions/resume
+- POST /v1/sessions/start
+- POST /v1/sessions/turn
+- POST /v1/stats/message-analyzer/analyze
+- POST /v1/tinder/swipe
+- PUT /v1/admin/categories/{code}
+- PUT /v1/admin/category-defaults/{categoryCode}
+- PUT /v1/admin/insight-packs/{code}
+- PUT /v1/admin/micro-feedback-profiles/{code}
+- PUT /v1/admin/mission-templates/{id}
+- PUT /v1/admin/prompt-templates/{code}
+- PUT /v1/admin/rulesets/{code}
+- PUT /v1/admin/scoring-profiles/{code}
+- PUT /v1/admin/tinder-profiles/{id}
+================================================================================
+APPENDIX B — Screen Catalog (from Screens Spec V5 / V15)
+(Every screen must exist with the stated purpose + data dependencies.)
+
+- 0.1 Login
+- 0.2 Signup
+- 0.3 Onboarding (multi-step)
+- 1.1 Practice Hub (Mode: PRACTICE_HUB)
+- 1.2 FreePlay (Mode: FREEPLAY)
+- 1.3 Tinder Swipe (Mode: TINDER_SWIPE)
+- 2.1 Mission Chat (in-mission)
+- 2.2 Mission End (post-mission summary)
+- 3.1 Stats Home (tab)
+- 3.2 Social Score + Weekly Tournament (free to view)
+- 3.3 Category Deep Insights (premium only, category must be gold)
+- 3.4 Message Analyzer (premium only)
+
+---
+## Appendix A — Canonical identifiers Claude must not rename
+- Modes: `PRACTICE_HUB`, `FREEPLAY`, `TINDER_SWIPE`
+- Prompt surfaces: `MICRO_IN_MISSION`, `MISSION_END`, `STATS_PAGE`
+- Grades: `S_PLUS`, `S`, `A`, `B`, `C` (and any other locked tiers in Mermaid)
+- Entitlement: RevenueCat entitlement key must be `premium` (unless contract file states otherwise)
+- Cooldowns (free tier): Practice Hub = 2 missions / 24h; Tinder Swipe = 1 event / 72h
+- Leaderboard: weekly tournament reset every 7 days; top 1 public (“Player of the Week”) + show #2/#3
+- Social Score: computed from last 20 *passed* missions; eligibility requires 20 passed missions; show progress bar 0/20
+
+## Appendix B — Forbidden writes (must be implemented exactly)
+In NO_REWARDS modes or when entitlement is missing:
+- No XP/coins/gems changes
+- No global aggregates mutation (sessionsCount, trait history, social score history)
+- No leaderboard writes
+- Only allow ephemeral in-session micro feedback + mission-end summary for that session
+
+## Appendix C — Required “evidence artifacts” per chunk
+Each chunk’s Lock Report must include:
+- Files changed (full list)
+- Endpoints added/modified (names)
+- DB/migrations added (names)
+- Tests run (exact commands)
+- Evidence pointers (file:line or grep results)
+
+
+### V8 HARDENING GATE (must pass before `LOCK`)
+- API_INDEX.md updated for any endpoint touched (method/path/auth/entitlement/idempotency/request+response schema refs).
+- Canonical Name Registry respected (no invented enums/paths).
+- Forbidden-Writes Ledger verified for NO_REWARDS modes.
+- Idempotency + ordering proven with at least 3 negative tests.
+- Evidence attached: file list, grep tokens, and test outputs.
+
