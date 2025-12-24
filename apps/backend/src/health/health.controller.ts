@@ -1,26 +1,28 @@
 import { Controller, Get } from '@nestjs/common';
-import { SuccessEnvelope } from '@socialgym/contracts';
+
+/**
+ * SG_LOCK: HEALTH_CONTROLLER_V15
+ * Service info contract endpoint
+ * ENVIRONMENT_CONTRACT_V1: Stable health check format
+ */
 
 interface HealthData {
   status: 'ok';
   version: string;
-  timestamp: string;
 }
 
 @Controller('health')
 export class HealthController {
+  /**
+   * GET /health
+   * Returns service info (status, version)
+   * ResponseInterceptor adds meta.timestamp and meta.requestId
+   */
   @Get()
-  check(): SuccessEnvelope<HealthData> {
+  check(): HealthData {
     return {
-      ok: true,
-      data: {
-        status: 'ok',
-        version: '15.0.0',
-        timestamp: new Date().toISOString(),
-      },
-      meta: {
-        timestamp: new Date().toISOString(),
-      },
+      status: 'ok',
+      version: '15.0.0',
     };
   }
 }
