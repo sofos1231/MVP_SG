@@ -1,0 +1,159 @@
+// SG_LOCK: PRISMA_SCHEMA_V15
+// Chunk 3: DB Foundation
+// ENVIRONMENT_CONTRACT_V1: Database schema aligned to Layer 3 in Mermaid
+// NO streak fields, NO auth implementation (Chunk 4), NO rewards yet
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// CORE ENTITIES
+// ============================================================================
+
+/// User - minimal foundation (auth logic in Chunk 4)
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+
+  // Hashed password (Chunk 4 will add auth logic)
+  passwordHash String?
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  sessions  Session[]
+  stats     UserStats?
+  idempotencyKeys IdempotencyKey[]
+
+  @@map("users")
+}
+
+/// Session - mission sessions (single-active constraint enforced)
+model Session {
+  id        String   @id @default(uuid())
+  userId    String
+
+  // Session metadata
+  mode      String   // PRACTICE_HUB, FREEPLAY, TINDER_SWIPE
+  status    String   // active, completed, aborted, paused
+
+  // Mission context
+  missionId String?
+  categoryCode String?
+  difficulty String?
+
+  // State tracking
+  currentTurnIndex Int @default(0)
+  progressPct Float @default(0)
+
+  // Timestamps
+  startedAt DateTime @default(now())
+  endedAt   DateTime?
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  turns     Turn[]
+
+  // Single-active session constraint: only one active session per user
+  @@unique([userId, status], name: "single_active_session")
+  @@index([userId, status])
+  @@index([mode])
+  @@map("sessions")
+}
+
+/// Turn - individual turns within a session
+model Turn {
+  id         String   @id @default(uuid())
+  sessionId  String
+
+  // Turn metadata
+  turnIndex  Int      // 0-based index for ordering
+
+  // Content
+  userMessage String   @db.Text
+  aiResponse  String?  @db.Text
+
+  // Scoring (computed server-side)
+  grade      String?  // S_PLUS, S, A, B, C, D
+  score      Float?
+
+  // Timestamps
+  createdAt  DateTime @default(now())
+
+  // Relations
+  session    Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, turnIndex], name: "turn_ordering")
+  @@index([sessionId])
+  @@map("turns")
+}
+
+/// IdempotencyKey - prevent double-writes (anti-duplicate mutations)
+model IdempotencyKey {
+  id        String   @id @default(uuid())
+  userId    String
+
+  // Idempotency scope
+  key       String   // Client-provided idempotency key
+  scope     String   // e.g., "session:start", "turn:submit", "session:end"
+
+  // Stored result (for replay)
+  resultHash String?  @db.Text
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  expiresAt DateTime // TTL for cleanup
+
+  // Relations
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, scope, key], name: "idempotency_constraint")
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
+
+/// UserStats - aggregated statistics (NO_REWARDS protections in service layer)
+model UserStats {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+
+  // Global counters (PRACTICE_HUB only writes here)
+  totalMissions Int @default(0)
+  passedMissions Int @default(0)
+
+  // Aggregates (NO streak field - not in Chunk 3 scope)
+  totalXp Int @default(0)
+  level   Int @default(1)
+  coins   Int @default(0)
+  gems    Int @default(0)
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_stats")
+}
+
+// ============================================================================
+// CHUNK 3 SCOPE NOTES
+// ============================================================================
+// - NO auth logic implementation (Chunk 4)
+// - NO real scoring/grading yet (Chunk 10)
+// - NO mission templates yet (Chunk 6)
+// - NO rewards writes logic (service layer enforces NO_REWARDS in Chunk 2+)
+// - Single-active session: enforced via unique constraint on (userId, status)
+// - Idempotency: enforced via unique constraint on (userId, scope, key)
+// ============================================================================

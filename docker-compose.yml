@@ -1,0 +1,28 @@
+# SG_LOCK: DOCKER_COMPOSE_V15
+# Chunk 3: Local development infrastructure
+# Provides Postgres for local development
+
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: socialgym_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: socialgym
+      POSTGRES_PASSWORD: socialgym_dev_password
+      POSTGRES_DB: socialgym_dev
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U socialgym']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+    driver: local
