@@ -1,5 +1,5 @@
-import { Controller, Get, Post, Body } from '@nestjs/common';
-import { ErrorEnvelope, ErrorCode } from '@socialgym/contracts';
+import { Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { ErrorCode, type ErrorEnvelope } from '@socialgym/contracts';
 
 /**
  * SG_LOCK: AUTH_ROUTES_V15
@@ -8,18 +8,6 @@ import { ErrorEnvelope, ErrorCode } from '@socialgym/contracts';
  * Real implementation comes in Chunk 4
  */
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-interface SignupRequest {
-  email: string;
-  password: string;
-}
-
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-interface LoginRequest {
-  email: string;
-  password: string;
-}
-
 @Controller('auth')
 export class AuthController {
   /**
@@ -27,16 +15,15 @@ export class AuthController {
    * Stub: real implementation in Chunk 4
    */
   @Post('signup')
-  signup(@Body() _body: SignupRequest): ErrorEnvelope {
+  @HttpCode(503)
+  signup(): ErrorEnvelope {
     return {
       ok: false,
       error: {
         code: ErrorCode.SERVICE_UNAVAILABLE,
         message: 'Signup endpoint not yet implemented (Chunk 4)',
       },
-      meta: {
-        timestamp: new Date().toISOString(),
-      },
+      meta: { timestamp: new Date().toISOString() },
     };
   }
 
@@ -45,16 +32,15 @@ export class AuthController {
    * Stub: real implementation in Chunk 4
    */
   @Post('login')
-  login(@Body() _body: LoginRequest): ErrorEnvelope {
+  @HttpCode(503)
+  login(): ErrorEnvelope {
     return {
       ok: false,
       error: {
         code: ErrorCode.SERVICE_UNAVAILABLE,
         message: 'Login endpoint not yet implemented (Chunk 4)',
       },
-      meta: {
-        timestamp: new Date().toISOString(),
-      },
+      meta: { timestamp: new Date().toISOString() },
     };
   }
 
@@ -63,6 +49,7 @@ export class AuthController {
    * Stub: real implementation in Chunk 4
    */
   @Post('logout')
+  @HttpCode(503)
   logout(): ErrorEnvelope {
     return {
       ok: false,
@@ -70,9 +57,7 @@ export class AuthController {
         code: ErrorCode.SERVICE_UNAVAILABLE,
         message: 'Logout endpoint not yet implemented (Chunk 4)',
       },
-      meta: {
-        timestamp: new Date().toISOString(),
-      },
+      meta: { timestamp: new Date().toISOString() },
     };
   }
 
@@ -81,6 +66,7 @@ export class AuthController {
    * Stub: real implementation in Chunk 4
    */
   @Get('me')
+  @HttpCode(503)
   me(): ErrorEnvelope {
     return {
       ok: false,
@@ -88,9 +74,7 @@ export class AuthController {
         code: ErrorCode.SERVICE_UNAVAILABLE,
         message: 'Me endpoint not yet implemented (Chunk 4)',
       },
-      meta: {
-        timestamp: new Date().toISOString(),
-      },
+      meta: { timestamp: new Date().toISOString() },
     };
   }
 }
