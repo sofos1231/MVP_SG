@@ -1,3 +1,4 @@
+import 'reflect-metadata'; // CRITICAL: Must be first for NestJS DI to work
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';

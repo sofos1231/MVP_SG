@@ -26,13 +26,28 @@ export class HttpExceptionFilter implements ExceptionFilter {
     let code: ErrorCode;
     let message: string;
     let details: Record<string, unknown> | undefined;
+    let retryAfterSec: number | undefined;
+    let paywallReason: string | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
       const exceptionResponse = exception.getResponse();
 
-      // Map HTTP exception to canonical error code
-      code = this.mapHttpStatusToErrorCode(status);
+      // Check if exception has custom error code (Chunk 5: PAYWALL_REQUIRED, COOLDOWN_ACTIVE)
+      const customCode = (exception as any).code;
+      const customRetryAfter = (exception as any).retryAfterSec;
+      const customPaywallReason = (exception as any).paywallReason;
+
+      if (customCode && Object.values(ErrorCode).includes(customCode)) {
+        // Use custom error code
+        code = customCode;
+        status = this.mapErrorCodeToHttpStatus(code);
+        retryAfterSec = customRetryAfter;
+        paywallReason = customPaywallReason;
+      } else {
+        // Map HTTP exception to canonical error code
+        code = this.mapHttpStatusToErrorCode(status);
+      }
 
       if (typeof exceptionResponse === 'string') {
         message = exceptionResponse;
@@ -75,6 +90,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
       message,
       request.id,
       details,
+      retryAfterSec,
+      paywallReason,
     );
 
     response.status(status).json(errorResponse);
@@ -104,6 +121,47 @@ export class HttpExceptionFilter implements ExceptionFilter {
       case HttpStatus.INTERNAL_SERVER_ERROR:
       default:
         return ErrorCode.INTERNAL_ERROR;
+    }
+  }
+
+  /**
+   * Map canonical ErrorCode to HTTP status (Chunk 5)
+   * Used when exception has custom error code attached
+   */
+  private mapErrorCodeToHttpStatus(code: ErrorCode): number {
+    switch (code) {
+      case ErrorCode.INVALID_REQUEST:
+      case ErrorCode.VALIDATION_ERROR:
+        return HttpStatus.BAD_REQUEST;
+      case ErrorCode.UNAUTHORIZED:
+      case ErrorCode.INVALID_CREDENTIALS:
+      case ErrorCode.TOKEN_EXPIRED:
+        return HttpStatus.UNAUTHORIZED;
+      case ErrorCode.PAYWALL_REQUIRED:
+      case ErrorCode.ENTITLEMENT_REQUIRED:
+        return HttpStatus.PAYMENT_REQUIRED; // 402
+      case ErrorCode.NOT_FOUND:
+        return HttpStatus.NOT_FOUND;
+      case ErrorCode.CONFLICT:
+      case ErrorCode.ALREADY_EXISTS:
+      case ErrorCode.IDEMPOTENCY_CONFLICT:
+        return HttpStatus.CONFLICT;
+      case ErrorCode.COOLDOWN_ACTIVE:
+      case ErrorCode.QUOTA_EXCEEDED:
+        return HttpStatus.TOO_MANY_REQUESTS; // 429
+      case ErrorCode.INVALID_STATE:
+      case ErrorCode.ORDERING_ERROR:
+      case ErrorCode.MISSION_NOT_ACTIVE:
+      case ErrorCode.MISSION_ALREADY_ENDED:
+      case ErrorCode.TURN_INDEX_MISMATCH:
+        return HttpStatus.UNPROCESSABLE_ENTITY;
+      case ErrorCode.SERVICE_UNAVAILABLE:
+        return HttpStatus.SERVICE_UNAVAILABLE;
+      case ErrorCode.TIMEOUT:
+        return HttpStatus.GATEWAY_TIMEOUT;
+      case ErrorCode.INTERNAL_ERROR:
+      default:
+        return HttpStatus.INTERNAL_SERVER_ERROR;
     }
   }
 }

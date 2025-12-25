@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, Max, Min } from 'class-validator';
 
 /**
  * SG_LOCK: ENV_SCHEMA_V15
@@ -42,4 +42,18 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   DATABASE_URL?: string;
+
+  // Auth (Chunk 4)
+  @IsString()
+  @IsNotEmpty({ message: 'JWT_SECRET is required and must not be empty' })
+  JWT_SECRET!: string;
+
+  @IsString()
+  @IsOptional()
+  JWT_EXPIRES_IN: string = '15m';
+
+  // RevenueCat (Chunk 5)
+  @IsString()
+  @IsOptional()
+  REVENUECAT_WEBHOOK_SECRET?: string;
 }

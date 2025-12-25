@@ -21,8 +21,12 @@ model User {
   id        String   @id @default(uuid())
   email     String   @unique
 
-  // Hashed password (Chunk 4 will add auth logic)
-  passwordHash String?
+  // Hashed password (required for auth - Chunk 4)
+  passwordHash String
+
+  // Entitlements (Chunk 5 - RevenueCat)
+  entitlementTier String   @default("FREE")  // FREE or PREMIUM
+  premiumUntilUtc DateTime?  // Null = lifetime premium; otherwise expiry date
 
   // Timestamps
   createdAt DateTime @default(now())
@@ -30,10 +34,34 @@ model User {
 
   // Relations
   sessions  Session[]
+  authSessions AuthSession[]
   stats     UserStats?
   idempotencyKeys IdempotencyKey[]
+  entitlementEvents UserEntitlementEvent[]
 
   @@map("users")
+}
+
+/// AuthSession - authentication/login sessions (Chunk 4)
+/// Tracks JWT tokens and enables single-device enforcement + logout
+model AuthSession {
+  id        String    @id @default(uuid())
+  userId    String
+
+  // JWT tracking
+  token     String?   @db.Text  // Optional: store token hash for revocation lookup
+
+  // Session lifecycle
+  createdAt DateTime  @default(now())
+  revokedAt DateTime? // Null = active, non-null = revoked (logged out or replaced)
+  lastSeenAt DateTime? // Optional: track last API access with this token
+
+  // Relations
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, revokedAt])
+  @@map("auth_sessions")
 }
 
 /// Session - mission sessions (single-active constraint enforced)
@@ -145,6 +173,31 @@ model UserStats {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("user_stats")
+}
+
+/// UserEntitlementEvent - RevenueCat webhook audit trail (Chunk 5)
+/// Tracks all entitlement changes from RevenueCat for audit/debugging
+model UserEntitlementEvent {
+  id        String   @id @default(uuid())
+  userId    String
+
+  // RevenueCat event data
+  rcEventId     String   @unique  // RevenueCat event.id for idempotency
+  rcEventType   String            // e.g., "INITIAL_PURCHASE", "RENEWAL", "CANCELLATION"
+  appUserId     String            // RevenueCat app_user_id
+  productId     String?           // Product identifier
+  entitlement   String            // "premium" entitlement key
+  expiresAtUtc  DateTime?         // Null = lifetime, otherwise expiry timestamp
+
+  // Timestamps
+  receivedAt    DateTime  @default(now())
+
+  // Relations
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([rcEventId])
+  @@map("user_entitlement_events")
 }
 
 // ============================================================================

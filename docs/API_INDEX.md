@@ -1,7 +1,7 @@
 # SocialGym API Index
 **Version:** V15
-**Last Updated:** 2025-12-23
-**Status:** Chunk 2 Complete
+**Last Updated:** 2025-12-24
+**Status:** Chunk 5 Complete
 
 ## Overview
 
@@ -52,6 +52,7 @@ Common codes:
 - `VALIDATION_ERROR` - Request validation failed
 - `NOT_FOUND` - Resource not found
 - `PAYWALL_REQUIRED` - Premium feature, user is FREE
+- `COOLDOWN_ACTIVE` - Cooldown limit reached (FREE tier)
 - `QUOTA_EXCEEDED` - Rate limit exceeded
 - `SERVICE_UNAVAILABLE` - Endpoint not implemented
 - `INTERNAL_ERROR` - Server error
@@ -62,9 +63,10 @@ Common codes:
 |-----------|-------------|
 | VALIDATION_ERROR | 400 Bad Request |
 | UNAUTHORIZED | 401 Unauthorized |
+| PAYWALL_REQUIRED | 402 Payment Required |
 | NOT_FOUND | 404 Not Found |
 | CONFLICT | 409 Conflict |
-| PAYWALL_REQUIRED | 402 Payment Required |
+| COOLDOWN_ACTIVE | 429 Too Many Requests |
 | QUOTA_EXCEEDED | 429 Too Many Requests |
 | INTERNAL_ERROR | 500 Internal Server Error |
 | SERVICE_UNAVAILABLE | 503 Service Unavailable |
@@ -403,7 +405,7 @@ Expected: Response includes `X-Request-Id` header
 
 ## Changelog
 
-### Chunk 2 (2025-12-23)
+### Chunk 2 (2025-12-24)
 - ✅ Added global exception filter
 - ✅ Added global validation pipe
 - ✅ Added request ID middleware
@@ -412,7 +414,7 @@ Expected: Response includes `X-Request-Id` header
 - ✅ Added DTOs for auth endpoints (signup, login)
 - ✅ Updated error responses to include requestId
 
-### Chunk 1 (2025-12-23)
+### Chunk 1 (2025-12-24)
 - ✅ Canonical envelopes (SuccessEnvelope, ErrorEnvelope)
 - ✅ Canonical error codes (ErrorCode enum)
 - ✅ Health endpoint (GET /health)
@@ -421,3 +423,355 @@ Expected: Response includes `X-Request-Id` header
 ---
 
 **Next Updates:** Chunk 3 (Database schema)
+
+## Billing & Entitlements (Chunk 5)
+
+All billing/entitlement endpoints enforce server-authoritative decisions. Premium status is derived from RevenueCat entitlement state, never manually written.
+
+### GET /v1/billing/me
+
+**Description:** Get current user's billing and premium status
+
+**Auth Required:** Yes
+
+**Entitlement Gate:** None
+
+**Request:**
+- Method: GET
+- Path: `/v1/billing/me`
+- Headers: `Authorization: Bearer <token>`
+- Body: None
+
+**Response (Success):**
+```typescript
+{
+  ok: true,
+  data: {
+    userId: string,
+    isPremium: boolean,
+    tier: "FREE" | "PREMIUM",
+    expiresAt: string | null,  // ISO 8601 UTC, null = lifetime/free
+    entitlements: string[]     // ["premium"] or []
+  },
+  meta: { timestamp: string, requestId?: string }
+}
+```
+
+**HTTP Status:** 200 OK
+
+**Implementation:** `apps/backend/src/billing/controllers/billing.controller.ts`
+
+**Since:** Chunk 5
+
+---
+
+### GET /v1/entitlements
+
+**Description:** Get all active entitlements for current user
+
+**Auth Required:** Yes
+
+**Entitlement Gate:** None
+
+**Request:**
+- Method: GET
+- Path: `/v1/entitlements`
+- Headers: `Authorization: Bearer <token>`
+- Body: None
+
+**Response (Success):**
+```typescript
+{
+  ok: true,
+  data: {
+    entitlements: Array<{
+      key: string,           // "premium"
+      active: boolean,
+      expiresAt: string | null
+    }>
+  },
+  meta: { timestamp: string, requestId?: string }
+}
+```
+
+**HTTP Status:** 200 OK
+
+**Implementation:** `apps/backend/src/billing/controllers/entitlements.controller.ts`
+
+**Since:** Chunk 5
+
+---
+
+### GET /v1/entitlements/status
+
+**Description:** Get current entitlement status (simplified)
+
+**Auth Required:** Yes
+
+**Entitlement Gate:** None
+
+**Request:**
+- Method: GET
+- Path: `/v1/entitlements/status`
+- Headers: `Authorization: Bearer <token>`
+- Body: None
+
+**Response (Success):**
+```typescript
+{
+  ok: true,
+  data: {
+    isPremium: boolean,
+    expiresAt: string | null
+  },
+  meta: { timestamp: string, requestId?: string }
+}
+```
+
+**HTTP Status:** 200 OK
+
+**Implementation:** `apps/backend/src/billing/controllers/entitlements.controller.ts`
+
+**Since:** Chunk 5
+
+---
+
+### POST /v1/billing/refresh
+
+**Description:** Trigger re-evaluation of billing status
+
+**Auth Required:** Yes
+
+**Entitlement Gate:** None
+
+**Request:**
+- Method: POST
+- Path: `/v1/billing/refresh`
+- Headers: `Authorization: Bearer <token>`
+- Body: None
+
+**Response (Success):**
+```typescript
+{
+  ok: true,
+  data: {
+    userId: string,
+    isPremium: boolean,
+    tier: "FREE" | "PREMIUM",
+    expiresAt: string | null
+  },
+  meta: { timestamp: string, requestId?: string }
+}
+```
+
+**HTTP Status:** 200 OK
+
+**Implementation:** `apps/backend/src/billing/controllers/billing.controller.ts`
+
+**Since:** Chunk 5
+
+---
+
+### POST /v1/entitlements/refresh
+
+**Description:** Trigger re-evaluation of entitlements
+
+**Auth Required:** Yes
+
+**Entitlement Gate:** None
+
+**Request:**
+- Method: POST
+- Path: `/v1/entitlements/refresh`
+- Headers: `Authorization: Bearer <token>`
+- Body: None
+
+**Response (Success):**
+```typescript
+{
+  ok: true,
+  data: {
+    isPremium: boolean,
+    expiresAt: string | null
+  },
+  meta: { timestamp: string, requestId?: string }
+}
+```
+
+**HTTP Status:** 200 OK
+
+**Implementation:** `apps/backend/src/billing/controllers/entitlements.controller.ts`
+
+**Since:** Chunk 5
+
+---
+
+### POST /v1/billing/revenuecat/sync
+
+**Description:** Sync RevenueCat entitlement state from client SDK
+
+**Auth Required:** Yes
+
+**Entitlement Gate:** None
+
+**Request:**
+- Method: POST
+- Path: `/v1/billing/revenuecat/sync`
+- Headers: `Authorization: Bearer <token>`, `Content-Type: application/json`
+- Body:
+```typescript
+{
+  appUserId: string,
+  entitlements: {
+    [key: string]: {
+      expiresDate: string | null,
+      productIdentifier: string
+    }
+  }
+}
+```
+
+**Response (Success):**
+```typescript
+{
+  ok: true,
+  data: {
+    synced: boolean,
+    isPremium: boolean,
+    expiresAt: string | null
+  },
+  meta: { timestamp: string, requestId?: string }
+}
+```
+
+**HTTP Status:** 200 OK
+
+**Implementation:** `apps/backend/src/billing/controllers/revenuecat.controller.ts`
+
+**Since:** Chunk 5
+
+---
+
+### POST /v1/billing/rc/webhook
+
+**Description:** RevenueCat webhook handler (alias)
+
+**Auth Required:** No (webhook signature verification)
+
+**Entitlement Gate:** None
+
+**Request:**
+- Method: POST
+- Path: `/v1/billing/rc/webhook`
+- Headers: `Content-Type: application/json`
+- Body: RevenueCat webhook payload
+
+**Response (Success):**
+```typescript
+{
+  ok: true,
+  data: { received: boolean },
+  meta: { timestamp: string, requestId?: string }
+}
+```
+
+**HTTP Status:** 200 OK
+
+**Implementation:** `apps/backend/src/billing/controllers/revenuecat.controller.ts`
+
+**Since:** Chunk 5
+
+---
+
+### POST /v1/billing/revenuecat/webhook
+
+**Description:** RevenueCat webhook handler (canonical path)
+
+**Auth Required:** No (webhook signature verification)
+
+**Entitlement Gate:** None
+
+**Request:**
+- Method: POST
+- Path: `/v1/billing/revenuecat/webhook`
+- Headers: `Content-Type: application/json`
+- Body:
+```typescript
+{
+  event: {
+    id: string,
+    type: string,
+    app_user_id: string,
+    product_id: string,
+    entitlement_ids: string[],
+    period_type: string,
+    purchased_at_ms: number,
+    expiration_at_ms: number | null
+  }
+}
+```
+
+**Response (Success):**
+```typescript
+{
+  ok: true,
+  data: { received: boolean },
+  meta: { timestamp: string, requestId?: string }
+}
+```
+
+**HTTP Status:** 200 OK
+
+**Errors:**
+- `UNAUTHORIZED`: Invalid webhook signature
+- `CONFLICT`: Duplicate event ID
+
+**Implementation:** `apps/backend/src/billing/controllers/revenuecat.controller.ts`
+
+**Since:** Chunk 5
+
+---
+
+## Cooldown Enforcement (Chunk 5)
+
+**FREE Tier Limits:**
+- PRACTICE_HUB: 2 mission starts per rolling 24 hours
+- TINDER_SWIPE: 1 mission start per rolling 72 hours
+
+**PREMIUM Tier:** Unlimited mission starts
+
+**Enforcement Point:** Server-side check on mission start (future `/v1/sessions/start` endpoint)
+
+**Error Response (Cooldown Active):**
+```typescript
+{
+  ok: false,
+  error: {
+    code: "COOLDOWN_ACTIVE",
+    message: "You've reached the free limit for Practice Hub. Upgrade to Premium for unlimited access.",
+    retryAfterSec: 43200,
+    paywallReason: "PRACTICE_HUB_COOLDOWN",
+    sku: "premium_monthly"
+  },
+  meta: { timestamp: string, requestId?: string }
+}
+```
+
+**HTTP Status:** 429 Too Many Requests
+
+**Error Response (Paywall Required):**
+```typescript
+{
+  ok: false,
+  error: {
+    code: "PAYWALL_REQUIRED",
+    message: "This feature requires Premium. Upgrade to unlock unlimited access.",
+    paywallReason: "FEATURE_GATED",
+    sku: "premium_monthly"
+  },
+  meta: { timestamp: string, requestId?: string }
+}
+```
+
+**HTTP Status:** 402 Payment Required
+

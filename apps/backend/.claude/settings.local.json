@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(test:*)",
+      "Bash(cat:*)",
+      "Bash(pnpm run start:dev:*)",
+      "Bash(pnpm run dev:*)",
+      "Bash(netstat:*)",
+      "Bash(findstr:*)",
+      "Bash(taskkill:*)",
+      "Bash(curl:*)",
+      "Bash(pnpm prisma migrate:*)",
+      "Bash(pnpm prisma generate:*)",
+      "Bash(psql:*)",
+      "Bash(docker exec:*)",
+      "Bash(wc:*)",
+      "Bash(grep:*)"
+    ]
+  }
+}

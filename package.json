@@ -19,6 +19,13 @@
   "pnpm": {
     "overrides": {
       "typescript": "5.3.3"
-    }
+    },
+    "onlyBuiltDependencies": [
+      "@nestjs/core",
+      "@prisma/client",
+      "@prisma/engines",
+      "bcrypt",
+      "prisma"
+    ]
   }
 }
