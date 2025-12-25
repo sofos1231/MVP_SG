@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SocialGym Dev Dashboard MVP</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>SocialGym Dev Dashboard MVP</h1>
+            <p class="subtitle">Read-Only Consumer | Lane A</p>
+        </header>
+
+        <div id="globalNotice" class="notice"></div>
+
+        <div class="controls">
+            <div class="control-group">
+                <label for="baseUrl">Base URL:</label>
+                <input type="text" id="baseUrl" value="http://localhost:3000" />
+            </div>
+            <div class="button-group">
+                <button id="btnMeta" class="btn btn-primary">Load Meta</button>
+                <button id="btnCatalog" class="btn btn-primary">Load Practice Catalog</button>
+                <button id="btnAll" class="btn btn-action">Load Everything</button>
+            </div>
+        </div>
+
+        <div class="results">
+            <div class="result-section">
+                <h2>Meta Result</h2>
+                <div id="metaStatus" class="status"></div>
+                <div id="metaError" class="error-panel" style="display: none;"></div>
+                <div id="metaFields" class="fields-panel"></div>
+                <div class="json-container">
+                    <h3>Full Envelope JSON</h3>
+                    <pre id="metaJson" class="json-display"></pre>
+                </div>
+            </div>
+
+            <div class="result-section">
+                <h2>Catalog Result</h2>
+                <div id="catalogStatus" class="status"></div>
+                <div id="catalogError" class="error-panel" style="display: none;"></div>
+                <div id="catalogFields" class="fields-panel"></div>
+                <div class="json-container">
+                    <h3>Full Envelope JSON</h3>
+                    <pre id="catalogJson" class="json-display"></pre>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
