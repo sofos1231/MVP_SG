@@ -210,3 +210,118 @@ model UserEntitlementEvent {
 // - Single-active session: enforced via unique constraint on (userId, status)
 // - Idempotency: enforced via unique constraint on (userId, scope, key)
 // ============================================================================
+
+// ============================================================================
+// CONTENT META (Chunk 6)
+// ============================================================================
+
+/// AdminMetaState - meta revision tracking (singleton table)
+model AdminMetaState {
+  id            String   @id @default("singleton")
+  metaRevision  BigInt   @default(1)
+  updatedAt     DateTime @updatedAt
+
+  @@map("admin_meta_state")
+}
+
+/// Category - practice hub categories
+model Category {
+  code          String   @id
+  name          String
+  description   String   @db.Text
+  difficulty    String   // EASY | MEDIUM | HARD | ELITE
+  displayOrder  Int
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  missions         MissionTemplate[]
+  categoryDefault  CategoryDefault?
+
+  @@map("categories")
+}
+
+/// CategoryDefault - default selections per category
+model CategoryDefault {
+  categoryCode         String   @id
+  defaultPersonaCode   String?
+  defaultLocationCode  String?
+  defaultDifficultyCode String?
+  defaultObjectiveCode String?
+
+  category  Category @relation(fields: [categoryCode], references: [code], onDelete: Cascade)
+
+  @@map("category_defaults")
+}
+
+/// MissionTemplate - practice hub missions
+model MissionTemplate {
+  id            String   @id @default(uuid())
+  categoryCode  String
+  title         String
+  description   String   @db.Text
+  difficulty    String   // EASY | MEDIUM | HARD | ELITE
+  objectiveCode String?
+  displayOrder  Int
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  category  Category @relation(fields: [categoryCode], references: [code], onDelete: Cascade)
+
+  @@index([categoryCode])
+  @@map("mission_templates")
+}
+
+/// Persona - AI character personalities
+model Persona {
+  code          String   @id
+  name          String
+  description   String   @db.Text
+  displayOrder  Int
+  createdAt     DateTime @default(now())
+
+  @@map("personas")
+}
+
+/// Location - conversation locations
+model Location {
+  code          String   @id
+  name          String
+  description   String   @db.Text
+  displayOrder  Int
+  createdAt     DateTime @default(now())
+
+  @@map("locations")
+}
+
+/// Objective - mission objectives
+model Objective {
+  code          String   @id
+  name          String
+  description   String   @db.Text
+  displayOrder  Int
+  createdAt     DateTime @default(now())
+
+  @@map("objectives")
+}
+
+/// AiStyle - AI behavior styles for freeplay
+model AiStyle {
+  code          String   @id
+  name          String
+  description   String   @db.Text
+  displayOrder  Int
+  createdAt     DateTime @default(now())
+
+  @@map("ai_styles")
+}
+
+/// Ruleset - scoring and grading rules (stub for future chunks)
+model Ruleset {
+  code          String   @id
+  name          String
+  rulesJson     String   @db.Text  // JSON blob
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("rulesets")
+}

@@ -13,7 +13,7 @@
   "env": {
     "node": true
   },
-  "ignorePatterns": [".eslintrc.json", "dist"],
+  "ignorePatterns": [".eslintrc.json", "dist", "**/*.spec.ts", "**/__tests__/**"],
   "rules": {
     "@typescript-eslint/interface-name-prefix": "off",
     "@typescript-eslint/explicit-function-return-type": "off",

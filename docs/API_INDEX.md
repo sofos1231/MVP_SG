@@ -1,7 +1,7 @@
 # SocialGym API Index
 **Version:** V15
-**Last Updated:** 2025-12-24
-**Status:** Chunk 5 Complete
+**Last Updated:** 2025-12-25
+**Status:** Chunk 6 Complete
 
 ## Overview
 
@@ -774,4 +774,156 @@ All billing/entitlement endpoints enforce server-authoritative decisions. Premiu
 ```
 
 **HTTP Status:** 402 Payment Required
+
+---
+
+## Content Meta (Chunk 6)
+
+All content meta endpoints provide access to practice hub catalog data and admin configurations.
+
+### GET /v1/catalog/practice
+
+**Description:** Get practice hub catalog (categories, missions, defaults)
+
+**Auth Required:** No (public catalog)
+
+**Entitlement Gate:** None
+
+**Request:**
+- Method: GET
+- Path: `/v1/catalog/practice`
+- Headers: None required
+- Body: None
+
+**Response (Success):**
+```typescript
+{
+  ok: true,
+  data: {
+    meta: {
+      metaRevision: string,  // bigint as string numeric
+      versionHash: string    // 'rev_' + metaRevision
+    },
+    categories: Array<{
+      code: string,
+      name: string,
+      description: string,
+      difficulty: "EASY" | "MEDIUM" | "HARD" | "ELITE",
+      displayOrder: number
+    }>,
+    missions: Array<{
+      id: string,
+      categoryCode: string,
+      title: string,
+      description: string,
+      difficulty: "EASY" | "MEDIUM" | "HARD" | "ELITE",
+      displayOrder: number
+    }>,
+    defaults: {
+      personas: Array<{
+        code: string,
+        name: string,
+        description: string,
+        displayOrder: number
+      }>,
+      locations: Array<{
+        code: string,
+        name: string,
+        description: string,
+        displayOrder: number
+      }>,
+      objectives: Array<{
+        code: string,
+        name: string,
+        description: string,
+        displayOrder: number
+      }>,
+      aiStyles: Array<{
+        code: string,
+        name: string,
+        description: string,
+        displayOrder: number
+      }>
+    }
+  },
+  meta: { timestamp: string, requestId?: string }
+}
+```
+
+**HTTP Status:** 200 OK
+
+**Errors:**
+- `INTERNAL_ERROR`: Server error
+
+**Example:**
+```bash
+curl http://localhost:3000/v1/catalog/practice
+```
+
+**Implementation:** `apps/backend/src/catalog/catalog.controller.ts`
+
+**Since:** Chunk 6
+
+---
+
+### GET /v1/admin/meta
+
+**Description:** Get all admin meta configurations
+
+**Auth Required:** No (future: Yes with admin role)
+
+**Entitlement Gate:** None (admin only in future)
+
+**Request:**
+- Method: GET
+- Path: `/v1/admin/meta`
+- Headers: None required (future: `Authorization: Bearer <token>`)
+- Body: None
+
+**Response (Success):**
+```typescript
+{
+  ok: true,
+  data: {
+    meta: {
+      metaRevision: string,  // bigint as string numeric
+      versionHash: string    // 'rev_' + metaRevision
+    },
+    categories: Array<Category>,
+    categoryDefaults: Array<{
+      categoryCode: string,
+      defaultPersonaCode: string | null,
+      defaultLocationCode: string | null,
+      defaultDifficultyCode: string | null,
+      defaultObjectiveCode: string | null
+    }>,
+    missionTemplates: Array<MissionTemplate>,
+    personas: Array<Persona>,
+    locations: Array<Location>,
+    objectives: Array<Objective>,
+    aiStyles: Array<AiStyle>,
+    rulesets: Array<{
+      code: string,
+      name: string,
+      rulesJson: object
+    }>
+  },
+  meta: { timestamp: string, requestId?: string }
+}
+```
+
+**HTTP Status:** 200 OK
+
+**Errors:**
+- `UNAUTHORIZED`: Missing or invalid auth (future)
+- `INTERNAL_ERROR`: Server error
+
+**Example:**
+```bash
+curl http://localhost:3000/v1/admin/meta
+```
+
+**Implementation:** `apps/backend/src/admin/meta.controller.ts`
+
+**Since:** Chunk 6
 
