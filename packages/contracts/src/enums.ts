@@ -65,9 +65,11 @@ export enum EntitlementState {
  * Insight entity families
  */
 export enum InsightType {
+  SUMMARY = 'SUMMARY',
   HOOK = 'HOOK',
   GATE = 'GATE',
   GATE_SET = 'GATE_SET',
+  GATE_HINT = 'GATE_HINT',
   PATTERN = 'PATTERN',
   TEMPORAL_TREND = 'TEMPORAL_TREND',
   MESSAGE_PICK = 'MESSAGE_PICK',

@@ -23,6 +23,7 @@ export interface AuthenticatedRequest extends Request {
   user: {
     id: string;
     email: string;
+    entitlementTier: string;
   };
   sessionId: string;
 }
@@ -49,6 +50,7 @@ export class AuthGuard implements CanActivate {
       request.user = {
         id: userId,
         email: user.email,
+        entitlementTier: user.entitlementTier || 'FREE',
       };
       request.sessionId = sessionId;
 
