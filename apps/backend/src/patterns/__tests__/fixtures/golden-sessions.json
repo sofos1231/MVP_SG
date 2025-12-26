@@ -1,0 +1,46 @@
+[
+  {
+    "scenario": "good_opener",
+    "turns": [
+      { "turnIndex": 0, "userMessage": "Hey! You seem fun — what's been the best part of your day so far?", "grade": "A" }
+    ],
+    "expectedFamilies": ["STRENGTH_PATTERN"]
+  },
+  {
+    "scenario": "needy_spam",
+    "turns": [
+      { "turnIndex": 0, "userMessage": "Hi", "grade": "D" },
+      { "turnIndex": 1, "userMessage": "??", "grade": "D" },
+      { "turnIndex": 2, "userMessage": "hey", "grade": "D" }
+    ],
+    "expectedFamilies": ["MOMENTUM_KILLER"]
+  },
+  {
+    "scenario": "over_apology",
+    "turns": [
+      { "turnIndex": 0, "userMessage": "Sorry, I was busy.", "grade": "C" },
+      { "turnIndex": 1, "userMessage": "Sorry again, I didn't mean to bother you.", "grade": "C" },
+      { "turnIndex": 2, "userMessage": "How are you feeling today? What would make it better?", "grade": "S" }
+    ],
+    "expectedFamilies": ["ATTRACTION_LEAK"]
+  },
+  {
+    "scenario": "recovery",
+    "turns": [
+      { "turnIndex": 0, "userMessage": "Ok.", "grade": "D" },
+      { "turnIndex": 1, "userMessage": "Hi", "grade": "D" },
+      { "turnIndex": 2, "userMessage": "That sounds stressful. How are you holding up? What would help?", "grade": "S_PLUS" }
+    ],
+    "expectedFamilies": ["RECOVERY_ABILITY"]
+  },
+  {
+    "scenario": "consistent_quality",
+    "turns": [
+      { "turnIndex": 0, "userMessage": "That must be stressful. How are you feeling about it?", "grade": "S" },
+      { "turnIndex": 1, "userMessage": "I get that. What do you wish people understood about you?", "grade": "S" },
+      { "turnIndex": 2, "userMessage": "Let's make this fun. What's your most random talent?", "grade": "S" },
+      { "turnIndex": 3, "userMessage": "Would you be down to continue this later? What time works?", "grade": "S" }
+    ],
+    "expectedFamilies": ["STRENGTH_PATTERN"]
+  }
+]

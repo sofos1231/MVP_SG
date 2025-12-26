@@ -1,0 +1,52 @@
+[
+  {
+    "message": "Hey! How's your day going? You seem busy — what's been the highlight so far?",
+    "expectedGrade": "A",
+    "expectedChecks": 3
+  },
+  {
+    "message": "Hi",
+    "expectedGrade": "D",
+    "expectedChecks": 0
+  },
+  {
+    "message": "I love your energy. Would you be down to continue this over coffee sometime?",
+    "expectedGrade": "S_PLUS",
+    "expectedChecks": 5
+  },
+  {
+    "message": "That sounds stressful. How are you holding up? What would make today easier for you?",
+    "expectedGrade": "S_PLUS",
+    "expectedChecks": 5
+  },
+  {
+    "message": "Ok.",
+    "expectedGrade": "D",
+    "expectedChecks": 0
+  },
+  {
+    "message": "I get that. What's one thing you wish people understood about you?",
+    "expectedGrade": "S",
+    "expectedChecks": 4
+  },
+  {
+    "message": "Interesting — what made you decide that? How did it feel?",
+    "expectedGrade": "A",
+    "expectedChecks": 3
+  },
+  {
+    "message": "Sorry sorry sorry, I'm annoying",
+    "expectedGrade": "C",
+    "expectedChecks": 1
+  },
+  {
+    "message": "Let's make this fun. What's your most random talent?",
+    "expectedGrade": "S",
+    "expectedChecks": 4
+  },
+  {
+    "message": "",
+    "expectedGrade": "D",
+    "expectedChecks": 0
+  }
+]
